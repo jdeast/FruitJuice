@@ -213,7 +213,13 @@ public class CmdPlayer {
 			// player.getAbsPos
 		} else if (command.equals("getAbsPos")) {
 
-			session.send(currentPlayer.getLocation());
+			// The raw world position, untouched by the location setting: the
+			// counterpart of setAbsPos, so the same "x,y,z" a client can read.
+			// This used to send the Location itself, whose toString() is
+			// "Location{world=CraftWorld{name=world},x=...,pitch=...,yaw=...}",
+			// which no client could parse.
+			Location loc = currentPlayer.getLocation();
+			session.send(loc.getX() + "," + loc.getY() + "," + loc.getZ());
 
 			// player.setAbsPos
 		} else if (command.equals("setAbsPos")) {
