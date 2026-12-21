@@ -244,4 +244,16 @@ class CmdPlayerOnlineTest {
         verify(session).blockLocationToRelative(any());
         verify(session).send("10,64,20");
     }
+
+    @Test
+    @DisplayName("getAbsPos answers x,y,z in world coordinates, not Location.toString()")
+    void absolutePositionIsPlainCoordinates() {
+        // The point of getAbsPos is to skip the origin translation, so it must
+        // not go through the session -- and it must still be "x,y,z", the shape
+        // every other position reply has. It used to send the Location object,
+        // i.e. "Location{world=...,x=10.5,...}", which no client could read.
+        execute("getAbsPos");
+        verify(session, never()).locationToRelative(any());
+        verify(session).send("10.5,64.0,20.5");
+    }
 }
