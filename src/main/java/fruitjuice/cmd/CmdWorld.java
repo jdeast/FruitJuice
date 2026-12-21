@@ -113,11 +113,11 @@ public class CmdWorld {
 		} else if (command.equals("setBlock")) {
 			Location loc = session.parseRelativeBlockLocation(args[0], args[1], args[2]);
 			Block thisBlock = world.getBlockAt(loc);
-			Material material = Material.valueOf(args[3]);
-
 			// Build the data up front so a two-block shape can be checked for room
-			// before anything is written to the world.
-			BlockData blockData = material.createBlockData();
+			// before anything is written to the world. The name may carry block
+			// states: OAK_LEAVES[persistent=true] (see blockData below).
+			BlockData blockData = blockData(args[3]);
+			Material material = blockData.getMaterial();
 
 			// Only override the facing when the caller actually asked for one.
 			// Defaulting to WEST here made every directional block placed from
@@ -384,17 +384,55 @@ public class CmdWorld {
 		// set -- so a large fill spent millions of map lookups re-deriving a
 		// constant. It also means an unknown block name fails here, before a
 		// single block has been written, rather than part way through.
-		Material material = Material.valueOf(blockType.toUpperCase());
+		String[] spec = splitBlockSpec(blockType);
+		Material material = Material.valueOf(spec[0]);
+		// With block states, every block gets the same data: compare data, not just type,
+		// so refilling plain leaves with persistent leaves actually changes them.
+		BlockData data = spec[1] == null ? null : material.createBlockData(spec[1]);
 		for (int x = minX; x <= maxX; ++x) {
 			for (int z = minZ; z <= maxZ; ++z) {
 				for (int y = minY; y <= maxY; ++y) {
 					Block block = world.getBlockAt(x, y, z);
-					if (block.getType() != material) {
-						block.setType(material, false);
+					if (data == null) {
+						if (block.getType() != material) {
+							block.setType(material, false);
+						}
+					} else if (!block.getBlockData().equals(data)) {
+						block.setBlockData(data, false);
 					}
 				}
 			}
 		}
+	}
+
+	/**
+	 * A block name, optionally with block states in square brackets, as the game
+	 * writes them: OAK_LEAVES[persistent=true], or for several states
+	 * OAK_STAIRS[half=top;shape=outer_left]. The protocol splits arguments on
+	 * commas, so states are separated with ';' here (a ',' never arrives intact).
+	 * Leaves placed by a script used to decay because there was no way to mark
+	 * them persistent; any other state is reachable the same way.
+	 *
+	 * Returns {MATERIAL_NAME, "[state,...]" or null}.
+	 */
+	static String[] splitBlockSpec(String spec) {
+		String s = spec.trim();
+		int open = s.indexOf('[');
+		if (open < 0) {
+			return new String[] {s.toUpperCase(), null};
+		}
+		if (!s.endsWith("]")) {
+			throw new IllegalArgumentException("block states in " + s + " need a closing ]");
+		}
+		String name = s.substring(0, open).trim().toUpperCase();
+		String states = s.substring(open + 1, s.length() - 1).replace(';', ',').replace(" ", "").toLowerCase();
+		return new String[] {name, "[" + states + "]"};
+	}
+
+	static BlockData blockData(String spec) {
+		String[] parts = splitBlockSpec(spec);
+		Material material = Material.valueOf(parts[0]);
+		return parts[1] == null ? material.createBlockData() : material.createBlockData(parts[1]);
 	}
 
 	// Accepts an entity name ("PIG", "warden") or a pre-1.13 numeric id, so older
