@@ -44,6 +44,7 @@ Anything that returns a value replies with a single line. Anything that fails re
  - `world.getBlockTypes()` -> comma-separated list of every material this server can actually place. Correct for the server's Minecraft version, and excludes items that are not blocks. Prefer this to a hardcoded list.
  - `world.setBlock(x, y, z, block)` -> none. Takes two further optional arguments: a facing (`NORTH`, `SOUTH`, `EAST`, `WEST`, `UP`, `DOWN`) and an attached face (`WALL`, `FLOOR`, `CEILING`). Omit them to let Minecraft choose. Beds, doors and tall plants automatically fill both of the blocks they occupy.
  - `world.setBlocks(x1, y1, z1, x2, y2, z2, block)` -> none. Fills a cuboid. Does not take a facing.
+ - Both take block states after the name, in square brackets as the game writes them: `OAK_LEAVES[persistent=true]` (leaves that never decay), `OAK_STAIRS[half=top;shape=outer_left]`. Separate several states with `;`, because arguments are split on commas. A facing given as an argument wins over one given as a state.
  - `world.getHeight(x, z)` -> y of the highest block at that column
  - `world.getPlayerIds()` -> entity ids of everyone online, separated by `|`
  - `world.getPlayerId(name)` -> that player's entity id

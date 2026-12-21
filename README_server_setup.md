@@ -15,7 +15,7 @@ Java 25 (Temurin)
 Paper 26.3 #200
 Geyser-Spigot 2.12.1 #1295
 Floodgate-Spigot #141
-FruitJuice-0.5.4
+FruitJuice-0.5.5
 
 ## Operating system requirements for Bedrock players
 
