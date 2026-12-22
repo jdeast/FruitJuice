@@ -17,6 +17,7 @@ import fruitjuice.FruitJuicePlugin;
 import fruitjuice.RemoteSession;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -196,6 +197,80 @@ class CmdPlayerOnlineTest {
     void getterWithAnIdStillAnswersOnce() {
         execute("getPos", String.valueOf(PLAYER_ID));
         assertEquals(1, repliesSent());
+    }
+
+    // ── players who leave ──────────────────────────────────────────────────
+
+    private Player someone(String name) {
+        Player p = mock(Player.class);
+        when(p.getUniqueId()).thenReturn(UUID.nameUUIDFromBytes(name.getBytes()));
+        when(p.getName()).thenReturn(name);
+        when(p.getEntityId()).thenReturn(name.hashCode());
+        when(p.getLocation()).thenReturn(new Location(world, 0, 0, 0));
+        return p;
+    }
+
+    private void online(Player... players) {
+        List<Player> now = List.of(players);
+        bukkit.when(Bukkit::getOnlinePlayers).thenReturn(now);
+        when(plugin.getHostPlayer()).thenReturn(players[0]);
+        when(plugin.getNamedPlayer(any())).thenAnswer(call -> now.stream()
+                .filter(p -> p.getName().equals(call.getArgument(0))).findFirst().orElse(null));
+    }
+
+    @Test
+    @DisplayName("logging out and back in does not leave the session holding a ghost")
+    void aRejoinedPlayerIsFoundAgain() {
+        Player before = someone("alex");
+        Player after = someone("alex");       // same account, new object
+        CmdPlayer cmd = new CmdPlayer(session, plugin);
+
+        online(before);
+        cmd.execute("setHealth", new String[] {"5"});
+        online(after);
+        cmd.execute("setHealth", new String[] {"9"});
+
+        verify(before).setHealth(5.0);
+        verify(before, never()).setHealth(9.0);
+        verify(after).setHealth(9.0);
+    }
+
+    @Test
+    @DisplayName("when a chosen player leaves, nobody else is controlled instead")
+    void aChosenPlayerIsNotReplaced() {
+        Player alex = someone("alex");
+        Player sam = someone("sam");
+        CmdPlayer cmd = new CmdPlayer(session, plugin);
+
+        online(alex, sam);
+        cmd.execute("setPlayer", new String[] {"alex"});
+        online(sam);
+        cmd.execute("getHealth", new String[] {""});
+
+        verify(session).send("Fail,alex is not on the server.");
+        assertEquals(1, repliesSent());
+
+        // and choosing somebody who is here still works
+        cmd.execute("setPlayer", new String[] {"sam"});
+        cmd.execute("setHealth", new String[] {"9"});
+        verify(sam).setHealth(9.0);
+        assertEquals(1, repliesSent());
+    }
+
+    @Test
+    @DisplayName("a player nobody chose is replaced by whoever is here")
+    void aDefaultPlayerIsReplaced() {
+        Player alex = someone("alex");
+        Player sam = someone("sam");
+        CmdPlayer cmd = new CmdPlayer(session, plugin);
+
+        online(alex, sam);
+        cmd.execute("setHealth", new String[] {"5"});
+        online(sam);
+        cmd.execute("setHealth", new String[] {"9"});
+
+        verify(alex).setHealth(5.0);
+        verify(sam).setHealth(9.0);
     }
 
     // ── the values themselves ──────────────────────────────────────────────

@@ -48,6 +48,16 @@ public class CmdWorld {
 			Location loc1 = session.parseRelativeBlockLocation(args[0], args[1], args[2]);
 			Location loc2 = session.parseRelativeBlockLocation(args[3], args[4], args[5]);
 
+			// The same limit as a fill. Reading walks the same cuboid on the same
+			// thread and builds a string of it besides, so one mistyped digit
+			// could hang the server just as well as with setBlocks.
+			long volume = fillVolume(loc1, loc2);
+			if (volume > MAX_FILL_BLOCKS) {
+				session.send("Fail,that region is " + volume + " blocks; the most is "
+						+ MAX_FILL_BLOCKS + ". Check the corner coordinates.");
+				return;
+			}
+
 			session.send(getBlocks(loc1, loc2));
 
 			// world.getBlockData
@@ -329,7 +339,7 @@ public class CmdWorld {
 	}
 
 	/**
-	 * The most blocks one setBlocks may write.
+	 * The most blocks one setBlocks may write, or one getBlocks may read.
 	 *
 	 * A cuboid fill runs on the main server thread, and nothing bounded how big
 	 * one could be. Turning physics off made each block cheap, which fixed the

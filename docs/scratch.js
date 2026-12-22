@@ -1366,6 +1366,41 @@ class FruitJuice {
         }
     }
 
+    // Work out one or more [x,y,z] and hand them to `action` as numbers.
+    //
+    // "~" is where the player is and "~3" is three further along, as in
+    // Minecraft's own commands. It was the default on fill, sign, explosion and
+    // point player long before anything here understood it: it became NaN, the
+    // server read that as 0, and a block dragged straight from the palette
+    // filled at 0,0,0. A whole "x,y,z" may be given as the first one, as with
+    // parseXYZ.
+    //
+    // Without a "~" the action runs straight away. With one it has to ask where
+    // the player is first, so this returns a promise for scratch to wait on, and
+    // the action gets that position as a last argument.
+    withCoords(triples, action) {
+        var parts = triples.map(function(t) {
+            var whole = typeof(t[0]) == "string" && t[0].indexOf(",") >= 0;
+            return (whole ? t[0].split(",") : t).map(function(v) { return String(v).trim(); });
+        });
+        var relative = parts.some(function(t) {
+            return t.some(function(v) { return v.charAt(0) === "~"; });
+        });
+        if (!relative) {
+            return action.apply(this, parts.map(function(t) { return t.map(parseFloat); }));
+        }
+        return this.getPosition().then(pos => {
+            // No position means no player, which has been reported already.
+            if (pos.some(isNaN)) return;
+            return action.apply(this, parts.map(function(t) {
+                return t.map(function(v, i) {
+                    if (v.charAt(0) !== "~") return parseFloat(v);
+                    return pos[i] + (v.length > 1 ? parseFloat(v.slice(1)) : 0);
+                });
+            }).concat([pos]));
+        });
+    }
+
     // Turn RED_CONCRETE into "Red Concrete (178)".
     blockLabel(name) {
         var base = FRUITJUICE_BLOCK_LABELS[name];
@@ -2295,8 +2330,11 @@ class FruitJuice {
     // fills the whole box server-side, and the server has done so since long
     // before this extension existed.
     fill({x1,y1,z1,x2,y2,z2,b}) {
-        var [ax,ay,az] = this.parseXYZ(x1,y1,z1).map(Math.floor);
-        var [bx,by,bz] = this.parseXYZ(x2,y2,z2).map(Math.floor);
+        return this.withCoords([[x1,y1,z1],[x2,y2,z2]], (from, to) =>
+            this.fillBox(from.map(Math.floor), to.map(Math.floor), b));
+    };
+
+    fillBox([ax,ay,az], [bx,by,bz], b) {
         var block = this.resolveBlock(b);
 
         // Anything deferred inside the box would be written afterwards and
@@ -2318,18 +2356,18 @@ class FruitJuice {
     };
 
     sign({x,y,z,dir,l1,l2,l3,l4}) {
-        var [sx,sy,sz] = this.parseXYZ(x,y,z).map(Math.floor);
         // A standing sign needs a solid block under it or it drops off, which
         // is a confusing thing to debug from Scratch, so say so rather than
         // fixing it silently -- putting a post there would be building
         // something the user did not ask for.
-        this.send("world.setSign("+sx+","+sy+","+sz+",OAK_SIGN,"+dir+","+
-                  l1+","+l2+","+l3+","+l4+")");
+        return this.withCoords([[x,y,z]], at =>
+            this.send("world.setSign("+at.map(Math.floor)+",OAK_SIGN,"+dir+","+
+                      l1+","+l2+","+l3+","+l4+")"));
     };
 
     explode({x,y,z,power}) {
-        var [ex,ey,ez] = this.parseXYZ(x,y,z).map(Math.floor);
-        this.send("world.createExplosion("+ex+","+ey+","+ez+","+power+")");
+        return this.withCoords([[x,y,z]], at =>
+            this.send("world.createExplosion("+at.map(Math.floor)+","+power+")"));
     };
 
     removeEntity({id}) {
@@ -2341,10 +2379,15 @@ class FruitJuice {
     pointPlayer({x,y,z}) {
         // A direction, not a place: the server wants the vector to look along,
         // so this is the difference from where the player is standing.
-        var [tx,ty,tz] = this.parseXYZ(x,y,z);
-        return this.getPosition().then(pos =>
-            this.send("player.setDirection("+(tx-pos[0])+","+(ty-pos[1])+","+
-                      (tz-pos[2])+")"));
+        return this.withCoords([[x,y,z]], (to, known) =>
+            // Not asked for twice: a player on the move would be somewhere else.
+            Promise.resolve(known || this.getPosition()).then(pos => {
+                var along = [to[0]-pos[0], to[1]-pos[1], to[2]-pos[2]];
+                // Towards where they already are is no direction at all, and the
+                // server turns it into staring at the ground.
+                if (along.every(function(d) { return d === 0; })) return;
+                this.send("player.setDirection("+along+")");
+            }));
     };
 
     worldList() {
