@@ -161,7 +161,6 @@ public class PyCommand implements CommandExecutor, TabCompleter {
         // Off the server thread. A script that builds a town would otherwise
         // freeze the game for everybody until it finished.
         plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
-            Process process = null;
             try {
                 ProcessBuilder builder = new ProcessBuilder(commandLine);
                 builder.directory(script.getParent().toFile());
@@ -174,36 +173,22 @@ public class PyCommand implements CommandExecutor, TabCompleter {
                         String.valueOf(plugin.getConfig().getInt("port", 4711)));
                 builder.environment().put("PYNCRAFT_PLAYER", playerName);
 
-                process = builder.start();
+                Result result = runToEnd(builder, timeout);
 
-                List<String> output = new ArrayList<>();
-                try (BufferedReader out = new BufferedReader(new InputStreamReader(
-                        process.getInputStream(), StandardCharsets.UTF_8))) {
-                    String line;
-                    // Bounded: a script printing in a loop must not fill the
-                    // server's heap through a chat relay.
-                    while ((line = out.readLine()) != null && output.size() < 200) {
-                        output.add(line);
-                    }
-                }
-
-                boolean finished = process.waitFor(timeout, TimeUnit.SECONDS);
-                if (!finished) {
-                    process.destroyForcibly();
-                    tell(sender, ChatColor.RED + script.getFileName().toString()
-                            + " ran longer than " + timeout + "s and was stopped.");
-                    return;
-                }
-
-                int exit = process.exitValue();
-                for (String line : output) {
+                for (String line : result.output) {
                     tell(sender, ChatColor.GRAY + line);
                 }
-                if (exit == 0) {
+                if (result.unshown > 0) {
+                    tell(sender, ChatColor.GRAY + "(" + result.unshown + " more lines not shown)");
+                }
+                if (result.exit == null) {
+                    tell(sender, ChatColor.RED + script.getFileName().toString()
+                            + " ran longer than " + timeout + "s and was stopped.");
+                } else if (result.exit == 0) {
                     tell(sender, ChatColor.GREEN + script.getFileName().toString() + " finished.");
                 } else {
                     tell(sender, ChatColor.RED + script.getFileName().toString()
-                            + " exited with status " + exit + ".");
+                            + " exited with status " + result.exit + ".");
                 }
             } catch (IOException e) {
                 tell(sender, ChatColor.RED + "Could not run " + script.getFileName().toString()
@@ -211,11 +196,80 @@ public class PyCommand implements CommandExecutor, TabCompleter {
                 plugin.getLogger().warning("/py " + script + " failed: " + e);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                if (process != null) process.destroyForcibly();
             }
         });
 
         plugin.getLogger().info(senderName + " ran " + script);
+    }
+
+    /** How many lines of a script's output are kept to show in chat. */
+    static final int MAX_OUTPUT_LINES = 200;
+
+    /** What a script did. exit is null when it was stopped for running too long. */
+    static final class Result {
+        final List<String> output;
+        final long unshown;
+        final Integer exit;
+
+        Result(List<String> output, long unshown, Integer exit) {
+            this.output = output;
+            this.unshown = unshown;
+            this.exit = exit;
+        }
+    }
+
+    /**
+     * Run a process, keep the first lines it prints, stop it after the timeout.
+     *
+     * Its output is read on a thread of its own. Reading it here first meant
+     * waiting for the script to finish before the clock started, so a script
+     * that sat there silently was never stopped at all.
+     *
+     * Reading goes on past the lines that are kept, throwing the rest away.
+     * Stopping there closed the pipe, and the script died on its next print.
+     */
+    static Result runToEnd(ProcessBuilder builder, long timeoutSeconds)
+            throws IOException, InterruptedException {
+        Process process = builder.start();
+        List<String> output = new ArrayList<>();
+        long[] unshown = {0};
+
+        Thread reader = new Thread(() -> {
+            try (BufferedReader out = new BufferedReader(new InputStreamReader(
+                    process.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = out.readLine()) != null) {
+                    synchronized (output) {
+                        if (output.size() < MAX_OUTPUT_LINES) {
+                            output.add(line);
+                        } else {
+                            unshown[0]++;
+                        }
+                    }
+                }
+            } catch (IOException stopped) {
+                // The pipe closes under us when the process is killed.
+            }
+        }, "FruitJuice /py output");
+        reader.setDaemon(true);
+        reader.start();
+
+        boolean finished;
+        try {
+            finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
+        } finally {
+            // Its children too: one left behind would go on building.
+            if (process.isAlive()) {
+                process.descendants().forEach(ProcessHandle::destroyForcibly);
+                process.destroyForcibly();
+            }
+        }
+        // Bounded, in case something it started still holds the pipe open.
+        reader.join(2000);
+        synchronized (output) {
+            return new Result(new ArrayList<>(output), unshown[0],
+                    finished ? process.exitValue() : null);
+        }
     }
 
     /** Messages go back on the server thread; Bukkit is not thread-safe. */

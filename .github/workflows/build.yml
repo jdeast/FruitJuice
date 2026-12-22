@@ -122,6 +122,11 @@ jobs:
       - name: Server errors reach the reader
         run: node test/scratch/errors.test.js
 
+      # "~" was the default on four blocks and nothing implemented it, so they
+      # acted at 0,0,0 instead of where the player was.
+      - name: Coordinates relative to the player
+        run: node test/scratch/tilde.test.js
+
       # Every failure this catches is silent in the Scratch editor: a block
       # naming a menu that does not exist renders as an empty dropdown, an
       # opcode with no method does nothing when clicked, and a command the

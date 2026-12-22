@@ -135,8 +135,14 @@ start_server() {
     # already there).
     new_log_output() {
         local now_inode
+        local now_size
         now_inode=$(stat -c %i "$LOG" 2>/dev/null || echo none)
-        if [ "$now_inode" != "$log_inode_before" ]; then
+        now_size=$(stat -c %s "$LOG" 2>/dev/null || echo 0)
+        # A rotated log can come back with the SAME inode number (the
+        # filesystem reuses the one just freed), so a log smaller than it was
+        # before the start is also a new file. Missing this made the check
+        # read past the end of the new log and time out on a server that was up.
+        if [ "$now_inode" != "$log_inode_before" ] || [ "$now_size" -lt "$log_size_before" ]; then
             cat "$LOG" 2>/dev/null
         else
             tail -c "+$((log_size_before + 1))" "$LOG" 2>/dev/null

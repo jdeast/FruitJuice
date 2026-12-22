@@ -46,6 +46,46 @@ class PyCommandTest {
         Files.write(outside.resolve("secrets.py"), List.of("pass"));
     }
 
+    // ── running it ─────────────────────────────────────────────────────────
+
+    /**
+     * A stand-in script. Java rather than Python, because the machine running
+     * the tests certainly has the one and may not have the other.
+     */
+    private PyCommand.Result run(String body, long timeout) throws Exception {
+        Path source = root.resolve("Script.java");
+        Files.write(source, List.of("public class Script { public static void main(String[] a) "
+                + "throws Exception { " + body + " } }"));
+        ProcessBuilder builder = new ProcessBuilder(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                source.toString());
+        builder.redirectErrorStream(true);
+        return PyCommand.runToEnd(builder, timeout);
+    }
+
+    @Test
+    @DisplayName("a script that never prints is still stopped at the timeout")
+    void aSilentScriptIsStopped() throws Exception {
+        long started = System.nanoTime();
+        PyCommand.Result result = run("Thread.sleep(60000);", 1);
+        double seconds = (System.nanoTime() - started) / 1e9;
+
+        assertNull(result.exit, "it should have been stopped");
+        assertTrue(seconds < 20, "took " + seconds + "s");
+    }
+
+    @Test
+    @DisplayName("a script that prints a lot finishes, and is told apart from one that hung")
+    void aChattyScriptFinishes() throws Exception {
+        PyCommand.Result result = run(
+                "for (int i = 0; i < 50000; i++) System.out.println(i); System.exit(3);", 60);
+
+        assertEquals(Integer.valueOf(3), result.exit);
+        assertEquals(PyCommand.MAX_OUTPUT_LINES, result.output.size());
+        assertEquals("0", result.output.get(0));
+        assertEquals(50000 - PyCommand.MAX_OUTPUT_LINES, result.unshown);
+    }
+
     // ── what should work ───────────────────────────────────────────────────
 
     @Test

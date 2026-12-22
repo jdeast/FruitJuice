@@ -9,11 +9,15 @@ import org.bukkit.util.Vector;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 public class CmdPlayer {
     private final String preFix = "player.";
     private RemoteSession session;
    	private Player attachedPlayer = null;
+	// Whether a client asked for attachedPlayer, by name or id, rather than
+	// getting whoever happened to be first on the server.
+	private boolean attachedByRequest = false;
  	private FruitJuicePlugin plugin;
 
     public CmdPlayer(RemoteSession session, FruitJuicePlugin plugin) {
@@ -44,15 +48,31 @@ public class CmdPlayer {
 		} 
 
 		// if the player hasnt already been retreived for this session, go and get it.
-		Player player = attachedPlayer;
-		if (player == null) {
+		//
+		// Looked up again each time, because logging out and back in makes a new
+		// Player. The old object still answers -- with where they were when they
+		// left -- and moving it does nothing, so a Scratch project left open
+		// stopped working without a word.
+		Player player = attachedPlayer == null ? null : onlineNow(attachedPlayer);
+		if (player == null && !attachedByRequest) {
 			player = plugin.getHostPlayer();
-			attachedPlayer = player;
-			return player;
 		}
-
-		// otherwise, return the player
+		if (player != null) {
+			attachedPlayer = player;
+		}
+		// Null when the player a client chose has left. Falling back to somebody
+		// else would hand their controls to whoever is still here.
 		return player;
+	}
+
+	/** The Player object for whoever this was, if they are online now. */
+	private static Player onlineNow(Player player) {
+		for (Player online : Bukkit.getOnlinePlayers()) {
+			if (Objects.equals(online.getUniqueId(), player.getUniqueId())) {
+				return online;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -70,7 +90,9 @@ public class CmdPlayer {
 
 		// if a named player is returned use that
 		Player player = plugin.getNamedPlayer(name);
-		if (player == null) {
+		if (player != null) {
+			attachedByRequest = true;
+		} else {
 			player = attachedPlayer;
 			// otherwise go and get the host player and make that the attached player
 			if (player == null) {
@@ -185,7 +207,15 @@ public class CmdPlayer {
 				return;
 			}
 			attachedPlayer = currentPlayer;
+			attachedByRequest = true;
 			args = Arrays.copyOfRange(args, 1, args.length);
+		}
+
+		// Before looking for the current player: choosing another one is the way
+		// out when the current one has left.
+		if (command.equals("setPlayer") && serverHasPlayer()) {
+			getCurrentPlayer(args[0]);
+			return;
 		}
 
 		if (currentPlayer == null) {
@@ -193,7 +223,9 @@ public class CmdPlayer {
 		}
 		if (currentPlayer == null) {
 			// The one place this is reported, for every player command.
-			session.send("Fail,There are no players in the server.");
+			session.send(serverHasPlayer()
+					? "Fail," + attachedPlayer.getName() + " is not on the server."
+					: "Fail,There are no players in the server.");
 			return;
 		}
 
@@ -244,11 +276,6 @@ public class CmdPlayer {
 			//get players current location, so when they are moved we will use the same pitch and yaw (rotation)
 			Location loc = currentPlayer.getLocation();
 			currentPlayer.teleport(session.parseRelativeLocation(x, y, z, loc.getPitch(), loc.getYaw()));
-
-			// player.setPlayer
-		} else if (command.equals("setPlayer")) {
-			String playerName = args[0];
-			getCurrentPlayer(playerName);
 
 			// player.getWorld
 		} else if (command.equals("getWorld")) {
