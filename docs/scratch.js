@@ -1083,10 +1083,12 @@ class FruitJuice {
                     "opcode": "explode",
                     "blockType": "command",
                     "text": "explosion at (x [x] y [y] z [z]) power [power]",
+                    // Not "~": that is the player. A power 3 blast reaches 6
+                    // blocks, and this corner is 7 away.
                     "arguments": {
-                        "x": {"type": "string", "defaultValue": "~"},
+                        "x": {"type": "string", "defaultValue": "~5"},
                         "y": {"type": "string", "defaultValue": "~"},
-                        "z": {"type": "string", "defaultValue": "~"},
+                        "z": {"type": "string", "defaultValue": "~5"},
                         "power": {"type": "number", "defaultValue": 3},
                     }
             },

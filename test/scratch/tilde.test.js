@@ -79,6 +79,16 @@ async function main() {
     await f.explode({x: T, y: T, z: "~10", power: 3});
     same("explosion", f.log, ["world.createExplosion(-11,64,30,3)"]);
 
+    // Straight from the palette it must not go off on top of the player.
+    const args = new FruitJuice().getInfo().blocks
+        .find(function (b) { return b.opcode === "explode"; }).arguments;
+    f = session("0,64,0");
+    await f.explode({x: args.x.defaultValue, y: args.y.defaultValue,
+                     z: args.z.defaultValue, power: args.power.defaultValue});
+    const at = f.log[0].match(/\((.*)\)/)[1].split(",").map(Number);
+    same("the default explosion is out of its own reach of the player",
+         Math.hypot(at[0], at[1] - 64, at[2]) > 2 * at[3], true);
+
     f = session();
     await f.pointPlayer({x: T, y: T, z: "~5"});
     same("point player, asking once", [f.log, f.asked], [["player.setDirection(0,0,5)"], 1]);
