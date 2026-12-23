@@ -55,7 +55,10 @@ Anything that returns a value replies with a single line. Anything that fails re
  - `world.createExplosion(x, y, z, power)` -> none
  - `world.setSign(x, y, z, signType, facing, line1, line2, line3, line4)` -> none. `signType` is a material such as `OAK_SIGN`; `facing` is a direction name, not a number.
  - `world.setWallSign(x, y, z, signType, facing, line1, line2, line3, line4)` -> none
- - `world.getWorlds()` -> the names of every world on the server, separated by `|`, e.g. `world|world_nether|world_the_end`
+ - `world.setContainerItem(x, y, z, slot, item, amount)` -> none. Puts an item in one slot of a chest, barrel, furnace, shelf or any other block that holds items. `amount` is optional and defaults to 1; `AIR` empties the slot. Slots count from 0. Each half of a double chest has its own 0 to 26. Replies `Fail,` if the block holds no items or has no such slot.
+- `world.getContainer(x, y, z)` -> the number of slots, then `slot,ITEM,amount` for each slot in use, separated by `|`, e.g. `27|0,BREAD,12|4,COMPASS,1`
+- `world.setBook(x, y, z, slot, title, author, page1, page2, ...)` -> none. Puts a written book in a container slot; on a lectern, use slot 0. The title, author and pages are percent-encoded as in a URL, because the protocol splits on commas and line breaks: `%2C` is a comma, `%0A` a line break, `%25` a percent sign. A title is at most 32 characters, a page 1023, a book 100 pages. A page shows about 14 short lines in Java Edition, so text can fit the limit and still run off the page.
+- `world.getWorlds()` -> the names of every world on the server, separated by `|`, e.g. `world|world_nether|world_the_end`
  - `world.getCurrentWorld()` -> the name of the world this session is building in
  - `world.setWorld(name)` -> the name it switched to. Points this session at another world; every later coordinate is read in that world. Replies `Fail,` if there is no world by that name.
 

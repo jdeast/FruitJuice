@@ -14,6 +14,9 @@ import org.bukkit.block.data.Bisected;
 import org.bukkit.block.data.Directional;
 import org.bukkit.block.data.FaceAttachable;
 
+import org.bukkit.block.Chest;
+import org.bukkit.block.ChiseledBookshelf;
+import org.bukkit.block.Lectern;
 import org.bukkit.block.Sign;
 import org.bukkit.block.data.type.Bed;
 import org.bukkit.block.data.type.Stairs;
@@ -22,7 +25,13 @@ import org.bukkit.block.data.type.WallSign;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BookMeta;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 
 public class CmdWorld {
@@ -269,6 +278,34 @@ public class CmdWorld {
 				sign.update();
 			}
 
+			// world.setContainerItem
+		} else if (command.equals("setContainerItem")) {
+			Block block = world.getBlockAt(session.parseRelativeBlockLocation(args[0], args[1], args[2]));
+			ItemStack item = itemStack(args[4], args.length > 5 ? args[5] : "1");
+			putItem(block, args[3], item);
+
+			// world.getContainer
+		} else if (command.equals("getContainer")) {
+			Block block = world.getBlockAt(session.parseRelativeBlockLocation(args[0], args[1], args[2]));
+			session.send(describeContents(container(block)));
+
+			// world.setBook
+		} else if (command.equals("setBook")) {
+			Block block = world.getBlockAt(session.parseRelativeBlockLocation(args[0], args[1], args[2]));
+			// Check the text before asking the server for a book, so a mistake
+			// names the page it is on rather than being cut short in silence.
+			String[] text = bookText(args, 4);
+
+			ItemStack book = new ItemStack(Material.WRITTEN_BOOK);
+			BookMeta meta = (BookMeta) book.getItemMeta();
+			meta.setTitle(text[0]);
+			meta.setAuthor(text[1]);
+			for (int i = 2; i < text.length; i++) {
+				meta.addPage(text[i]);
+			}
+			book.setItemMeta(meta);
+			putItem(block, args[3], book);
+
 			// world.spawnEntity
 		} else if (command.equals("spawnEntity")) {
 			Location loc = session.parseRelativeBlockLocation(args[0], args[1], args[2]);
@@ -352,6 +389,109 @@ public class CmdWorld {
 
 	/** The most powerful explosion createExplosion will make. TNT is 4. */
 	static final float MAX_EXPLOSION_POWER = 20f;
+
+	/** The game's own limits on a written book. */
+	static final int MAX_BOOK_TITLE = 32;
+	static final int MAX_BOOK_PAGES = 100;
+	static final int MAX_BOOK_PAGE_LENGTH = 1023;
+
+	/**
+	 * Free text sent as one argument, percent-encoded as in a URL.
+	 *
+	 * The protocol splits arguments on commas and commands on line breaks, and a
+	 * book is full of both. So a client sends %2C for a comma, %0A for a line
+	 * break and %25 for a percent sign. '+' is left alone: in a URL query it
+	 * means a space, but nobody typing a book by hand would expect that.
+	 */
+	static String decodeText(String s) {
+		return URLDecoder.decode(s.replace("+", "%2B"), StandardCharsets.UTF_8);
+	}
+
+	/** {title, author, page, page, ...} from the arguments, checked against the game's limits. */
+	static String[] bookText(String[] args, int from) {
+		if (args.length < from + 2) {
+			throw new IllegalArgumentException("a book needs a title and an author");
+		}
+		String[] text = new String[args.length - from];
+		for (int i = 0; i < text.length; i++) {
+			text[i] = decodeText(args[from + i]);
+		}
+		if (text[0].trim().isEmpty() || text[0].length() > MAX_BOOK_TITLE) {
+			throw new IllegalArgumentException("a book title must be 1 to " + MAX_BOOK_TITLE
+					+ " characters, got " + text[0].length());
+		}
+		if (text.length - 2 > MAX_BOOK_PAGES) {
+			throw new IllegalArgumentException("a book holds at most " + MAX_BOOK_PAGES
+					+ " pages, got " + (text.length - 2));
+		}
+		for (int i = 2; i < text.length; i++) {
+			if (text[i].length() > MAX_BOOK_PAGE_LENGTH) {
+				throw new IllegalArgumentException("page " + (i - 1) + " is " + text[i].length()
+						+ " characters; the most is " + MAX_BOOK_PAGE_LENGTH);
+			}
+		}
+		return text;
+	}
+
+	/** An item by name and amount. AIR is an empty slot. */
+	static ItemStack itemStack(String name, String amount) {
+		Material material = Material.valueOf(name.trim().toUpperCase());
+		if (material == Material.AIR) return null;
+		if (!material.isItem()) {
+			throw new IllegalArgumentException(material + " is a block with no item form");
+		}
+		int count = Integer.parseInt(amount.trim());
+		if (count < 1 || count > material.getMaxStackSize()) {
+			throw new IllegalArgumentException("a slot holds 1 to " + material.getMaxStackSize()
+					+ " " + material + ", got " + count);
+		}
+		return new ItemStack(material, count);
+	}
+
+	/**
+	 * The inventory of the block at a position: a chest, barrel, furnace,
+	 * lectern, bookshelf and so on.
+	 *
+	 * Half of a double chest answers for its own 27 slots, not all 54. Which
+	 * half is first depends on the way the chest faces, so with the joined
+	 * inventory the same slot number would mean a different place.
+	 */
+	static Inventory container(Block block) {
+		BlockState state = block.getState();
+		if (state instanceof Chest) return ((Chest) state).getBlockInventory();
+		if (state instanceof InventoryHolder) return ((InventoryHolder) state).getInventory();
+		throw new IllegalArgumentException("the block there is " + block.getType()
+				+ ", which does not hold items");
+	}
+
+	private static void putItem(Block block, String slotArg, ItemStack item) {
+		Inventory inventory = container(block);
+		int slot = Integer.parseInt(slotArg.trim());
+		if (slot < 0 || slot >= inventory.getSize()) {
+			throw new IllegalArgumentException("no slot " + slot + " in that " + block.getType()
+					+ "; it has 0 to " + (inventory.getSize() - 1));
+		}
+		// The server API does not check this, and a lectern holding a loaf of
+		// bread is a state the game itself never makes.
+		BlockState state = block.getState();
+		if (item != null && (state instanceof Lectern || state instanceof ChiseledBookshelf)
+				&& !item.getType().name().endsWith("BOOK")) {
+			throw new IllegalArgumentException("a " + block.getType() + " holds only books, not " + item.getType());
+		}
+		inventory.setItem(slot, item);
+	}
+
+	/** The number of slots, then slot,MATERIAL,amount for each slot in use, separated by '|'. */
+	static String describeContents(Inventory inventory) {
+		StringBuilder out = new StringBuilder().append(inventory.getSize());
+		for (int slot = 0; slot < inventory.getSize(); slot++) {
+			ItemStack item = inventory.getItem(slot);
+			if (item == null || item.getType() == Material.AIR) continue;
+			out.append('|').append(slot).append(',').append(item.getType().name())
+					.append(',').append(item.getAmount());
+		}
+		return out.toString();
+	}
 
 	/** How many blocks a fill between two corners would write. */
 	static long fillVolume(Location pos1, Location pos2) {
