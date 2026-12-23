@@ -22,6 +22,12 @@ mc = Minecraft.create("your.server.address", 4711)
 mc.postToChat("hello world!")
 ```
 
+**Python in a web page.** Nothing to install, so it is also the way to use Python on a tablet. Type your server's name at the top, choose an example, and press Run:
+
+https://jdeast.github.io/FruitJuice/python/
+
+It connects the same way Scratch does, so the server needs the same websockify setup. It runs the real pyncraft, and your program is kept in the browser.
+
 **Scratch.** Open this URL, then use the "connect" block to reach your server:
 
 https://jdeast.github.io/FruitJuice/?load_plugin=scratch.js

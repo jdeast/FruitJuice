@@ -98,6 +98,15 @@ jobs:
           node --check docs/fetch.js
           node --check docs/gamepad.js
 
+      # The page that runs Python in the browser. Modules, so checked as such.
+      - name: Python page
+        run: |
+          for f in docs/python/*.js; do
+            node --check --input-type=module < "$f"
+          done
+          python3 -m py_compile docs/python/browser.py
+          node test/python/pipe.test.mjs
+
       # The two extensions ported from arpruss/rjmscratch, and the four bugs
       # they arrived with -- each of which failed quietly.
       - name: Ported extensions

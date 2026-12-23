@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Python for Minecraft</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/lib/codemirror.css" integrity="sha384-bsaAhvdduZPAwUb7RRLRvDgtEtOsggrgjkr/EjPO1i/vdoi+DmdLaG79UOt6M5hD" crossorigin="anonymous">
+<style>
+:root { --bg:#fff; --bar:#f1f4ee; --ink:#1d241b; --line:#cbd3c5; --go:#2f7a2b; --stop:#b3372b; --err:#a5281b; }
+* { box-sizing: border-box; }
+body { margin:0; height:100vh; height:100dvh; display:flex; flex-direction:column; background:var(--bg); color:var(--ink); font:16px system-ui, sans-serif; }
+header { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; padding:8px 12px; background:var(--bar); border-bottom:1px solid var(--line); }
+label { display:flex; align-items:center; gap:6px; }
+input, select, button { font:inherit; min-height:40px; padding:4px 10px; border:1px solid var(--line); border-radius:6px; background:#fff; color:inherit; }
+#host { width:14em; max-width:52vw; } #port { width:5.5em; }
+button { cursor:pointer; } button:disabled { opacity:.45; cursor:default; }
+#run, #stop { color:#fff; border:0; font-weight:600; min-width:5em; }
+#run { background:var(--go); } #stop { background:var(--stop); }
+#status { margin-left:auto; }
+main { flex:1; min-height:0; display:flex; }
+#editor, #output { flex:1 1 0; min-width:0; min-height:0; }
+.CodeMirror { height:100%; font:15px/1.5 ui-monospace, Consolas, monospace; }
+#output { margin:0; padding:10px 12px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:#1d241b; color:#eef2ea; font:14px/1.5 ui-monospace, Consolas, monospace; }
+#output .err { color:#ffb4a8; } #output .note { color:#a9c7a2; }
+@media (max-width:700px) { main { flex-direction:column; } #editor { flex-grow:3; } #output { flex-grow:2; } #status { margin-left:0; } }
+</style>
+</head>
+<body>
+<header>
+  <button id="run" disabled>Run</button>
+  <button id="stop" disabled>Stop</button>
+  <label>Example <select id="examples"><option value="">Choose…</option></select></label>
+  <button id="save">Download</button>
+  <label>Server <input id="host" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+  <label>Port <input id="port" inputmode="numeric"></label>
+  <span id="status" role="status">Starting…</span>
+</header>
+<main>
+  <div id="editor"></div>
+  <pre id="output" aria-label="Output"></pre>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/lib/codemirror.js" integrity="sha384-YbR2n4zUtdAz2YuqQsJFpjrgTl5SPEm0NG+y8/y3R63tAWTA3O7TOyIWyYYcqUqU" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/mode/python/python.js" integrity="sha384-HcVkwdWB4VAA451RvHXtgHgKx0HvmXKY5p1sOBHIK1IpkZJ4CnOzGULahXqEzcGX" crossorigin="anonymous"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+export const EXAMPLES = {
+"Say hello": `from pyncraft.minecraft import Minecraft
+
+mc = Minecraft.create()
+mc.postToChat("Hello from Python!")
+
+pos = mc.player.getTilePos()
+print("You are at", pos.x, pos.y, pos.z)
+`,
+"Build a tower": `from pyncraft.minecraft import Minecraft
+
+mc = Minecraft.create()
+pos = mc.player.getTilePos()
+
+# Change these and run it again.
+height = 10
+block = "GOLD_BLOCK"
+
+for i in range(height):
+    mc.setBlock(pos.x + 3, pos.y + i, pos.z, block)
+`,
+"Draw a rainbow": `from math import sin, cos, radians
+from pyncraft.minecraft import Minecraft
+
+mc = Minecraft.create()
+pos = mc.player.getTilePos()
+
+colors = ["PURPLE_WOOL", "BLUE_WOOL", "GREEN_WOOL",
+          "YELLOW_WOOL", "ORANGE_WOOL", "RED_WOOL"]
+
+for i, color in enumerate(colors):
+    radius = 20 + i
+    for angle in range(181):
+        x = round(radius * cos(radians(angle)))
+        y = round(radius * sin(radians(angle)))
+        mc.setBlock(pos.x + x, pos.y + y, pos.z + 10, color)
+`,
+"Leave a trail of flowers": `# Walk around on grass. Press Stop when you have had enough.
+import time
+from random import choice
+from pyncraft.minecraft import Minecraft
+
+mc = Minecraft.create()
+flowers = ["POPPY", "DANDELION", "BLUE_ORCHID", "ALLIUM"]
+
+while True:
+    pos = mc.player.getTilePos()
+    here = mc.getBlock(pos.x, pos.y, pos.z)
+    below = mc.getBlock(pos.x, pos.y - 1, pos.z)
+    if here == "AIR" and below == "GRASS_BLOCK":
+        mc.setBlock(pos.x, pos.y, pos.z, choice(flowers))
+    time.sleep(0.2)
+`,
+"Answer the chat": `# Say  gold  or  diamond  in Minecraft's chat. Press Stop to finish.
+import time
+from pyncraft.minecraft import Minecraft
+
+mc = Minecraft.create()
+mc.postToChat("Say gold or diamond!")
+
+while True:
+    for post in mc.events.pollChatPosts():
+        word = post.message.lower().strip()
+        pos = mc.player.getTilePos()
+        if word == "gold":
+            mc.setBlock(pos.x + 2, pos.y, pos.z, "GOLD_BLOCK")
+        elif word == "diamond":
+            mc.setBlock(pos.x + 2, pos.y, pos.z, "DIAMOND_BLOCK")
+    time.sleep(0.3)
+`,
+};
