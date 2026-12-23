@@ -2101,6 +2101,11 @@ class FruitJuice {
                window.location.protocol === "https:";
     };
 
+    isThisComputer(host) {
+        host = String(host).trim().toLowerCase();
+        return host === "localhost" || host === "[::1]" || /^127(\.\d+){3}$/.test(host);
+    };
+
     openOneSocket_p(url, timeoutMs) {
         var rjm = this;
         return new Promise(function(resolve, reject) {
@@ -2224,7 +2229,18 @@ class FruitJuice {
             // content" sends them to fix the wrong thing, and talking about
             // certificates to somebody whose browser blocked the attempt before
             // it left the machine is just as unhelpful.
-            if (err && err.likelyBlockedByBrowser) {
+            if (rjm.insecureIsBlocked() && rjm.isThisComputer(rjm.ip)) {
+                // Neither hint below is true of localhost. A browser does allow
+                // plain ws:// there, but Chrome now asks first, and somebody who
+                // closed that question once is not asked again. It looks exactly
+                // like a server that is not running.
+                msg += "\n\nYour browser may also be blocking it. It has to allow " +
+                       "this page to reach programs on your computer. Click the icon " +
+                       "at the left of the address bar, open the site settings, and " +
+                       "allow the permission about apps on this device (it may say " +
+                       "local network). Save your project, reload the page, and try " +
+                       "again.";
+            } else if (err && err.likelyBlockedByBrowser) {
                 msg += "\n\nThis server has no SSL certificate, and your browser " +
                        "blocked the unencrypted connection. To allow it, click the " +
                        "icon at the left of the address bar, allow insecure content " +
