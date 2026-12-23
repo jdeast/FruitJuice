@@ -86,9 +86,9 @@ eval(body + "\nglobalThis.FruitJuice = FruitJuice;");
 const WSS = "wss://localhost:14711";
 const WS = "ws://localhost:14711";
 
-function session() {
+function session(host) {
     const f = new FruitJuice();
-    f.ip = "localhost";
+    f.ip = host || "mc.example.org";
     f.port = 14711;
     f.clear = function () {};
     f.socket = null;
@@ -151,6 +151,39 @@ async function main() {
     check("a slow ws failure points at the certificate instead",
           alerts.join("\n").indexOf("certificate is missing") >= 0,
           alerts.join("\n").slice(0, 200));
+
+    // localhost needs no certificate and allows ws://, so what stops it is a
+    // server that is not running or a permission the reader has to give.
+    for (const shape of ["error-fast", "error-slow"]) {
+        behaviour = {}; behaviour[WSS] = "error-fast"; behaviour[WS] = shape;
+        alerts.length = 0;
+        f = session("localhost");
+        await f.openSocket_p([WSS, WS]).then(function () {}, function () {});
+        const said = alerts.join("\n");
+        check("localhost, " + shape + ": names the permission, not a certificate",
+              said.indexOf("reach programs on your computer") >= 0 &&
+              said.indexOf("certificate") < 0, said.slice(0, 300));
+    }
+    check("only this computer counts as this computer",
+          ["localhost", " LOCALHOST", "127.0.0.1"].every(function (h) { return f.isThisComputer(h); }) &&
+          !["192.168.1.5", "localhost.example.org", "127.example.org"].some(function (h) { return f.isThisComputer(h); }));
+
+    // A server on the home network needs the permission. One on the internet
+    // never does, but allowing insecure content for it takes some trust.
+    for (const [host, wanted] of [["192.168.1.5", true], ["pi.local", true], ["mc.example.org", false]]) {
+        behaviour = {}; behaviour[WSS] = "error-fast"; behaviour[WS] = "error-fast";
+        alerts.length = 0;
+        f = session(host);
+        await f.openSocket_p([WSS, WS]).then(function () {}, function () {});
+        const said = alerts.join("\n");
+        check(host + (wanted ? " is" : " is not") + " told about the local network permission",
+              (said.indexOf("devices on your network") >= 0) === wanted &&
+              (said.indexOf("server you trust") >= 0) === !wanted &&
+              said.indexOf("allow insecure content") >= 0, said);
+    }
+    check("private addresses are told from public ones",
+          ["10.0.0.2", "172.16.0.1", "172.31.9.9", "192.168.1.239", "[fd00::1]", "PI.local "].every(function (h) { return f.isOnThisNetwork(h); }) &&
+          !["172.32.0.1", "8.8.8.8", "192.169.1.1", "10.example.org", "localhost"].some(function (h) { return f.isOnThisNetwork(h); }));
 
     // Served over plain http, nothing is blocked and no certificate is
     // expected, so neither hint would be true.
