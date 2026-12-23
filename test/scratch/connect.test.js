@@ -168,6 +168,23 @@ async function main() {
           ["localhost", " LOCALHOST", "127.0.0.1"].every(function (h) { return f.isThisComputer(h); }) &&
           !["192.168.1.5", "localhost.example.org", "127.example.org"].some(function (h) { return f.isThisComputer(h); }));
 
+    // A server on the home network needs the permission. One on the internet
+    // never does, but allowing insecure content for it takes some trust.
+    for (const [host, wanted] of [["192.168.1.5", true], ["pi.local", true], ["mc.example.org", false]]) {
+        behaviour = {}; behaviour[WSS] = "error-fast"; behaviour[WS] = "error-fast";
+        alerts.length = 0;
+        f = session(host);
+        await f.openSocket_p([WSS, WS]).then(function () {}, function () {});
+        const said = alerts.join("\n");
+        check(host + (wanted ? " is" : " is not") + " told about the local network permission",
+              (said.indexOf("devices on your network") >= 0) === wanted &&
+              (said.indexOf("server you trust") >= 0) === !wanted &&
+              said.indexOf("allow insecure content") >= 0, said);
+    }
+    check("private addresses are told from public ones",
+          ["10.0.0.2", "172.16.0.1", "172.31.9.9", "192.168.1.239", "[fd00::1]", "PI.local "].every(function (h) { return f.isOnThisNetwork(h); }) &&
+          !["172.32.0.1", "8.8.8.8", "192.169.1.1", "10.example.org", "localhost"].some(function (h) { return f.isOnThisNetwork(h); }));
+
     // Served over plain http, nothing is blocked and no certificate is
     // expected, so neither hint would be true.
     pageProtocol = "http:";

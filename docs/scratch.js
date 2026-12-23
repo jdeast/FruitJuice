@@ -2106,6 +2106,16 @@ class FruitJuice {
         return host === "localhost" || host === "[::1]" || /^127(\.\d+){3}$/.test(host);
     };
 
+    // A server on the reader's own network, going by the address typed. Chrome
+    // goes by the address it finds, so a name that leads to a private address
+    // is blocked too, but a page cannot look that up.
+    isOnThisNetwork(host) {
+        host = String(host).trim().toLowerCase();
+        return /^(10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2}|169\.254(\.\d+){2})$/.test(host) ||
+               /^\[f[cd][0-9a-f]{2}:/.test(host) || /^\[fe[89ab][0-9a-f]:/.test(host) ||
+               /\.local$/.test(host);
+    };
+
     openOneSocket_p(url, timeoutMs) {
         var rjm = this;
         return new Promise(function(resolve, reject) {
@@ -2240,13 +2250,25 @@ class FruitJuice {
                        "allow the permission about apps on this device (it may say " +
                        "local network). Save your project, reload the page, and try " +
                        "again.";
+            } else if (rjm.insecureIsBlocked() && rjm.isOnThisNetwork(rjm.ip)) {
+                // Chrome asks the same question about the reader's own network,
+                // and once it is allowed, plain ws:// works there too. Other
+                // browsers still want insecure content allowed. A server out on
+                // the internet is never behind this permission.
+                msg += "\n\nYour browser may also be blocking it. It has to allow " +
+                       "this page to reach devices on your network. Click the icon " +
+                       "at the left of the address bar, open the site settings, and " +
+                       "allow the permission about the local network. If there is " +
+                       "no such permission, allow insecure content instead. Save " +
+                       "your project, reload the page, and try again.";
             } else if (err && err.likelyBlockedByBrowser) {
                 msg += "\n\nThis server has no SSL certificate, and your browser " +
                        "blocked the unencrypted connection. To allow it, click the " +
                        "icon at the left of the address bar, allow insecure content " +
                        "for this page, and try again.\n\n" +
-                       "That leaves the connection unencrypted. The better fix is a " +
-                       "certificate on the server.";
+                       "Only do that for a server you trust. The connection will not " +
+                       "be encrypted, so others could read or change what is sent. " +
+                       "The better fix is a certificate on the server.";
             } else if (rjm.insecureIsBlocked()) {
                 msg += "\n\nThe secure connection failed, which usually means the " +
                        "server's certificate is missing, expired, or was issued for " +
