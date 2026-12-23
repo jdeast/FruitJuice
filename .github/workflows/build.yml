@@ -134,6 +134,16 @@ jobs:
       - name: Block palette and command coverage
         run: node test/scratch/blocks.test.js
 
+      # Hearing chat, filling chests and the rest, against a server that stays
+      # silent unless a command failed, as the real one does.
+      - name: Chat, chests and books
+        run: node test/scratch/chat_and_chests.test.js
+
+      # The examples use half the palette. This is everything a project saved on
+      # somebody's own computer could be relying on.
+      - name: Saved projects keep working
+        run: node test/scratch/saved_projects.test.js
+
       # An .sb3 is an opaque zip. Remove a block from the extension and eight
       # example projects silently stop loading; the child just gets an editor
       # full of grey blocks and no error anywhere.

@@ -403,6 +403,9 @@ class FruitJuice {
     clear() {
         this.socket = null;
         this.hits = [];
+        this.chats = [];
+        this.lastChat = null;
+        this.chestTurn = Promise.resolve();
         this.turtle = new RJMTurtle();
         this.turtleHistory = [];
         this.savedBlocks = null;
@@ -424,7 +427,20 @@ class FruitJuice {
             "name": "Minecraft",
             
             "blocks": [
-		{
+            // MOVING OR HIDING A BLOCK IS SAFE; RENAMING ONE IS NOT.
+            //
+            // A saved project remembers a block by its opcode and a dropdown by
+            // its menu name, never by its place in this list. So an opcode, an
+            // argument name or a menu that has ever shipped has to stay, even a
+            // menu no block here names any more (circuitMenu).
+            // test/scratch/saved_projects.test.js holds the list.
+            //
+            // Where an opcode appears more than once, Scratch draws every one of
+            // them, and every saved copy, in the shape of the LAST. So every one
+            // needs the arguments of the last: a "put" without a facing was
+            // drawn with one anyway, and a hole where the choice should be.
+            // ---- connecting
+            {
                     "opcode": "connect_p",
                     "blockType": "command",
                     "text": "connect to Minecraft on [ip] port [port]",
@@ -442,14 +458,14 @@ class FruitJuice {
 			},
                     }
 		},
-		{
+            {
                     "opcode": "connectSaved",
                     "blockType": "command",
                     "text": "connect to my Minecraft",
                     "arguments": {
                     }
 		},
-		{
+            {
                     "opcode": "rememberServer",
                     "blockType": "command",
                     "text": "remember [ip] port [port] as my Minecraft",
@@ -464,14 +480,14 @@ class FruitJuice {
                         },
                     }
 		},
-		{
+            {
                     "opcode": "myServer",
                     "blockType": "reporter",
                     "text": "my Minecraft address",
                     "arguments": {
                     }
 		},
-		{
+            {
 		    "opcode": "setPlayer",
 		    "blockType": "command",
 		    "text": "select player [playerName]",
@@ -482,7 +498,9 @@ class FruitJuice {
 			},
 		    }
 		},
-		{
+            "---",
+            // ---- talking
+            {
 		    "opcode": "chat",
                     "blockType": "command",
                     "text": "say in chat [msg]",
@@ -493,7 +511,275 @@ class FruitJuice {
 			},
                     }
 		},
-		{
+            {
+                    "opcode": "nextChat",
+                    "blockType": "reporter",
+                    // Shown on the stage it would be asked all the time, and take
+                    // every message before a script could.
+                    "disableMonitor": true,
+                    "text": "next chat message",
+                    "arguments": {}
+            },
+            {
+                    "opcode": "whoSaid",
+                    "blockType": "reporter",
+                    "disableMonitor": true,
+                    "text": "who said it",
+                    "arguments": {}
+            },
+            {
+                    "opcode": "showTitle",
+                    "blockType": "command",
+                    "text": "show title [title] subtitle [sub] for [stay] frames",
+                    "arguments": {
+                        "title": {"type": "string", "defaultValue": "Hello!"},
+                        "sub": {"type": "string", "defaultValue": ""},
+                        "stay": {"type": "number", "defaultValue": 60},
+                    }
+            },
+            "---",
+            // ---- the player
+            {
+                    "opcode": "getPlayerX",
+                    "blockType": "reporter",
+                    "text": "player x [mode] position",
+                    "arguments": {
+                        "mode": {
+                            "type": "number",
+                            "defaultValue": 0,
+                            "menu": "modeMenu"
+                        },
+                    }
+            },
+            {
+                    "opcode": "getPlayerY",
+                    "blockType": "reporter",
+                    "text": "player y [mode] position",
+                    "arguments": {
+                        "mode": {
+                            "type": "number",
+                            "defaultValue": 0,
+                            "menu": "modeMenu"
+                        },
+                    }
+            },
+            {
+                    "opcode": "getPlayerZ",
+                    "blockType": "reporter",
+                    "text": "player z [mode] position",
+                    "arguments": {
+                        "mode": {
+                            "type": "number",
+                            "defaultValue": 0,
+                            "menu": "modeMenu"
+                        },
+                    }
+            },
+            {
+                    "opcode": "getPlayerVector",
+                    "blockType": "reporter",
+                    "text": "player vector [mode] position",
+                    "arguments": {
+                        "mode": {
+                            "type": "number",
+                            "defaultValue": 0,
+                            "menu": "modeMenu"
+                        },
+                    }
+            },
+            {
+                    "opcode": "getRotation",
+                    "blockType": "reporter",
+                    "text": "player facing",
+                    "arguments": {
+                    }
+            },
+            {
+                    "opcode": "onBlock",
+                    "blockType": "Boolean",
+                    "text": "player on [b]",
+                    "arguments": {
+                        "b": {
+                            "type": "string",
+                            "defaultValue": "Stone (0)",
+                            "menu": "blockMenu"
+                        },
+                    }
+            },
+            {
+                    "opcode": "getHit",
+                    "blockType": "reporter",
+                    "text": "sword hit vector position",
+                    "arguments": {
+                    }
+            },
+            {
+                    "opcode": "setPlayerPos",
+                    "blockType": "command",
+                    "text": "move player to ([x],[y],[z])",
+                    "arguments": {
+                        "x": {
+                            "type": "number",
+                            "defaultValue": 0
+                        },
+                        "y": {
+                            "type": "number",
+                            "defaultValue": 0
+                        },
+                        "z": {
+                            "type": "number",
+                            "defaultValue": 0
+                        },
+                    }
+            },
+            {
+                    "opcode": "movePlayer",
+                    "blockType": "command",
+                    "text": "move player by ([dx],[dy],[dz])",
+                    "arguments": {
+                        "dx": {
+                            "type": "number",
+                            "defaultValue": 0
+                        },
+                        "dy": {
+                            "type": "number",
+                            "defaultValue": 0
+                        },
+                        "dz": {
+                            "type": "number",
+                            "defaultValue": 0
+                        },
+                    }
+            },
+            {
+                    "opcode": "movePlayerTop",
+                    "blockType": "command",
+                    "text": "move player to top",
+                    "arguments": {
+                    }
+            },
+            {
+                    "opcode": "launchPlayer",
+                    "blockType": "command",
+                    "text": "launch player [way] with power [power]",
+                    "arguments": {
+                        "way": {"type": "string", "menu": "launchMenu", "defaultValue": "up"},
+                        "power": {"type": "number", "defaultValue": 1},
+                    }
+            },
+            {
+                    "opcode": "pointPlayer",
+                    "blockType": "command",
+                    "text": "point player towards (x [x] y [y] z [z])",
+                    "arguments": {
+                        "x": {"type": "string", "defaultValue": "~"},
+                        "y": {"type": "string", "defaultValue": "~"},
+                        "z": {"type": "string", "defaultValue": "~"},
+                    }
+            },
+            {
+                    "opcode": "getHealth",
+                    "blockType": "reporter",
+                    "text": "player health",
+                    "arguments": {}
+            },
+            {
+                    "opcode": "getFood",
+                    "blockType": "reporter",
+                    "text": "player food",
+                    "arguments": {}
+            },
+            {
+                    "opcode": "setHealth",
+                    "blockType": "command",
+                    "text": "set health to [v]",
+                    "arguments": {
+                        "v": {"type": "number", "defaultValue": 20},
+                    }
+            },
+            {
+                    "opcode": "setFood",
+                    "blockType": "command",
+                    "text": "set food to [v]",
+                    "arguments": {
+                        "v": {"type": "number", "defaultValue": 20},
+                    }
+            },
+            "---",
+            // ---- building
+            {
+                    "opcode": "setBlock",
+                    "blockType": "command",
+                    "text": "put [b] at ([x],[y],[z]) facing [dir]",
+                    "arguments": {
+                        "x": {
+                            "type": "number",
+                            "defaultValue": "0"
+                        },
+                        "y": {
+                            "type": "number",
+                            "defaultValue": "0"
+                        },
+                        "z": {
+                            "type": "number",
+                            "defaultValue": "0"
+                        },
+                        "b": {
+                            "type": "string",
+                            "defaultValue": "Stone (0)",
+                            "menu": "blockMenu"
+                        },
+                        "dir": {
+                            "type": "string",
+                            "defaultValue": "(default)",
+                            "menu": "dirMenu"
+                        },
+                    }
+            },
+            {
+                    "opcode": "setBlock",
+                    "blockType": "command",
+                    "text": "put [b] at ([x],[y],[z]) facing [dir]",
+                    "arguments": {
+                        "x": {
+                            "type": "number",
+                            "defaultValue": "0"
+                        },
+                        "y": {
+                            "type": "number",
+                            "defaultValue": "0"
+                        },
+                        "z": {
+                            "type": "number",
+                            "defaultValue": "0"
+                        },
+                        "b": {
+                            "type": "string",
+                            "defaultValue": "Stone",
+                            "menu": "commonMenu"
+                        },
+                        "dir": {
+                            "type": "string",
+                            "defaultValue": "(default)",
+                            "menu": "dirMenu"
+                        },
+                    }
+            },
+            {
+                    "opcode": "fill",
+                    "blockType": "command",
+                    "text": "fill from (x [x1] y [y1] z [z1]) to (x [x2] y [y2] z [z2]) with [b]",
+                    "arguments": {
+                        "x1": {"type": "string", "defaultValue": "~"},
+                        "y1": {"type": "string", "defaultValue": "~"},
+                        "z1": {"type": "string", "defaultValue": "~"},
+                        "x2": {"type": "string", "defaultValue": "~"},
+                        "y2": {"type": "string", "defaultValue": "~"},
+                        "z2": {"type": "string", "defaultValue": "~"},
+                        "b": {"type": "string", "menu": "blockMenu", "defaultValue": "Stone"},
+                    }
+            },
+            {
                     "opcode": "blockByName",
                     "blockType": "reporter",
                     "text": "block named [name]",
@@ -514,8 +800,8 @@ class FruitJuice {
                             "defaultValue": "pink wool"
 			}
                     }
-		},            
-		{
+		},
+            {
                     "opcode": "getBlock",
                     "blockType": "reporter",
                     "text": "block id at ([x],[y],[z])",
@@ -557,512 +843,6 @@ class FruitJuice {
                             "defaultValue": "0"
                         },
                     }
-            },             
-            {
-                    "opcode": "onBlock",
-                    "blockType": "Boolean",
-                    "text": "player on [b]",
-                    "arguments": {
-                        "b": {
-                            "type": "string",
-                            "defaultValue": "Stone (0)",
-                            "menu": "blockMenu"
-                        },
-                    }
-            }, 
-            {
-                    "opcode": "getPlayerX",
-                    "blockType": "reporter",
-                    "text": "player x [mode] position",
-                    "arguments": {
-                        "mode": {
-                            "type": "number",
-                            "defaultValue": 0,
-                            "menu": "modeMenu"
-                        },
-                    }
-            },            
-            {
-                    "opcode": "getPlayerY",
-                    "blockType": "reporter",
-                    "text": "player y [mode] position",
-                    "arguments": {
-                        "mode": {
-                            "type": "number",
-                            "defaultValue": 0,
-                            "menu": "modeMenu"
-                        },
-                    }
-            },            
-            {
-                    "opcode": "getPlayerZ",
-                    "blockType": "reporter",
-                    "text": "player z [mode] position",
-                    "arguments": {
-                        "mode": {
-                            "type": "number",
-                            "defaultValue": 0,
-                            "menu": "modeMenu"
-                        },
-                    }
-            },
-            {
-                    "opcode": "getRotation",
-                    "blockType": "reporter",
-                    "text": "player facing",
-                    "arguments": {
-                    }
-            },
-            {
-                    "opcode": "getPlayerVector",
-                    "blockType": "reporter",
-                    "text": "player vector [mode] position",
-                    "arguments": {
-                        "mode": {
-                            "type": "number",
-                            "defaultValue": 0,
-                            "menu": "modeMenu"
-                        },
-                    }
-            },
-            {
-                    "opcode": "getTurtleX",
-                    "blockType": "reporter",
-                    "text": "Turtle x [mode] position",
-                    "arguments": {
-                        "mode": {
-                            "type": "number",
-                            "defaultValue": 0,
-                            "menu": "modeMenu"
-                        },
-                    }
-            },            
-            {
-                    "opcode": "getTurtleY",
-                    "blockType": "reporter",
-                    "text": "Turtle y [mode] position",
-                    "arguments": {
-                        "mode": {
-                            "type": "number",
-                            "defaultValue": 0,
-                            "menu": "modeMenu"
-                        },
-                    }
-            },            
-            {
-                    "opcode": "getTurtleZ",
-                    "blockType": "reporter",
-                    "text": "Turtle z [mode] position",
-                    "arguments": {
-                        "mode": {
-                            "type": "number",
-                            "defaultValue": 0,
-                            "menu": "modeMenu"
-                        },
-                    }
-            },
-            {
-                    "opcode": "getTurtleVector",
-                    "blockType": "reporter",
-                    "text": "Turtle vector [mode] position",
-                    "arguments": {
-                        "mode": {
-                            "type": "number",
-                            "defaultValue": 0,
-                            "menu": "modeMenu"
-                        },
-                    }
-            },
-            {
-                    "opcode": "getHit",
-                    "blockType": "reporter",
-                    "text": "sword hit vector position",
-                    "arguments": {
-                    }
-            },
-            {
-                    "opcode": "extractFromVector",
-                    "blockType": "reporter",
-                    "text": "[coordinate]-coordinate of vector [vector]",
-                    "arguments": {
-                        "coordinate": {
-                            "type": "number",
-                            "defaultValue": 0,
-                            "menu": "coordinateMenu"
-                        },
-                        "vector": {
-                            "type": "string",
-                            "defaultValue": "0,0,0",
-                        },
-                    }
-            },          
-            {
-                    "opcode": "makeVector",
-                    "blockType": "reporter",
-                    "text": "vector ([x],[y],[z])",
-                    "arguments": {
-                        "x": {
-                            "type": "number",
-                            "defaultValue": 0,
-                        },
-                        "y": {
-                            "type": "number",
-                            "defaultValue": 0,
-                        },
-                        "z": {
-                            "type": "number",
-                            "defaultValue": 0,
-                        },
-                    }
-            },                
-            {
-                    "opcode": "setBlock",
-                    "blockType": "command",
-                    "text": "put [b] at ([x],[y],[z])",
-                    "arguments": {
-                        "x": {
-                            "type": "number",
-                            "defaultValue": "0"
-                        },
-                        "y": {
-                            "type": "number",
-                            "defaultValue": "0"
-                        },
-                        "z": {
-                            "type": "number",
-                            "defaultValue": "0"
-                        },
-                        "b": {
-                            "type": "string",
-                            "defaultValue": "Stone",
-                            "menu": "commonMenu"
-                        },
-                    }
-            },            
-            {
-                    "opcode": "setBlock",
-                    "blockType": "command",
-                    "text": "put [b] at ([x],[y],[z])",
-                    "arguments": {
-                        "x": {
-                            "type": "number",
-                            "defaultValue": "0"
-                        },
-                        "y": {
-                            "type": "number",
-                            "defaultValue": "0"
-                        },
-                        "z": {
-                            "type": "number",
-                            "defaultValue": "0"
-                        },
-                        "b": {
-                            "type": "number",
-                            "defaultValue": "1"
-                        },
-                    }
-            },            
-            {
-                    "opcode": "setBlock",
-                    "blockType": "command",
-                    "text": "put [b] at ([x],[y],[z])",
-                    "arguments": {
-                        "x": {
-                            "type": "number",
-                            "defaultValue": "0"
-                        },
-                        "y": {
-                            "type": "number",
-                            "defaultValue": "0"
-                        },
-                        "z": {
-                            "type": "number",
-                            "defaultValue": "0"
-                        },
-                        "b": {
-                            "type": "string",
-                            "defaultValue": "Stone (0)",
-                            "menu": "blockMenu"
-                        },
-                    }
-            },            
-            {
-                    "opcode": "setBlock",
-                    "blockType": "command",
-                    "text": "put [b] at ([x],[y],[z])",
-                    "arguments": {
-                        "x": {
-                            "type": "number",
-                            "defaultValue": "0"
-                        },
-                        "y": {
-                            "type": "number",
-                            "defaultValue": "0"
-                        },
-                        "z": {
-                            "type": "number",
-                            "defaultValue": "0"
-                        },
-                        "b": {
-                            "type": "string",
-                            "defaultValue": "Redstone Wire",
-                            "menu": "circuitMenu"
-                        },
-                    }
-            },
-            {
-                    "opcode": "setBlock",
-                    "blockType": "command",
-                    "text": "put [b] at ([x],[y],[z]) facing [dir]",
-                    "arguments": {
-                        "x": {
-                            "type": "number",
-                            "defaultValue": "0"
-                        },
-                        "y": {
-                            "type": "number",
-                            "defaultValue": "0"
-                        },
-                        "z": {
-                            "type": "number",
-                            "defaultValue": "0"
-                        },
-                        "b": {
-                            "type": "string",
-                            "defaultValue": "Stone",
-                            "menu": "commonMenu"
-                        },
-                        "dir": {
-                            "type": "string",
-                            "defaultValue": "(default)",
-                            "menu": "dirMenu"
-                        },
-                    }
-            },            
-            {
-                    "opcode": "setPlayerPos",
-                    "blockType": "command",
-                    "text": "move player to ([x],[y],[z])",
-                    "arguments": {
-                        "x": {
-                            "type": "number",
-                            "defaultValue": 0
-                        },
-                        "y": {
-                            "type": "number",
-                            "defaultValue": 0
-                        },
-                        "z": {
-                            "type": "number",
-                            "defaultValue": 0
-                        },
-                    }
-            },            
-	    {
-                    "opcode": "movePlayer",
-                    "blockType": "command",
-                    "text": "move player by ([dx],[dy],[dz])",
-                    "arguments": {
-                        "dx": {
-                            "type": "number",
-                            "defaultValue": 0
-                        },
-                        "dy": {
-                            "type": "number",
-                            "defaultValue": 0
-                        },
-                        "dz": {
-                            "type": "number",
-                            "defaultValue": 0
-                        },
-                    }
-            },         
-            {
-                    "opcode": "movePlayerTop",
-                    "blockType": "command",
-                    "text": "move player to top",
-                    "arguments": {
-                    }
-            },         
-            {
-                    "opcode": "spawnEntity",
-                    "blockType": "command",
-                    "text": "spawn [entity] at ([x],[y],[z])",
-                    "arguments": {
-                        "entity": {
-                            "type": "string",
-                            "defaultValue": "120", //villager
-                            "menu": "entityMenu"
-                        },
-                        "x": {
-                            "type": "number",
-                            "defaultValue": "0"
-                        },
-                        "y": {
-                            "type": "number",
-                            "defaultValue": "0"
-                        },
-                        "z": {
-                            "type": "number",
-                            "defaultValue": "0"
-                        },
-                    }
-            },
-            {
-                    "opcode": "moveTurtle",
-                    "blockType": "command",
-                    "text": "turtle [dir] [n]",
-                    "arguments": {
-                        "dir": {
-                            "type": "number",
-                            "menu": "moveMenu",
-                            "defaultValue": 1
-                        },
-                        "n": {
-                            "type": "number",
-                            "defaultValue": "1"
-                        },
-                    }
-            },            
-            {
-                    "opcode": "leftTurtle",
-                    "blockType": "command",
-                    "text": "turtle turn left [n] degrees",
-                    "arguments": {
-                        "n": {
-                            "type": "number",
-                            "defaultValue": "90"
-                        },
-                    }
-            },            
-            {
-                    "opcode": "rightTurtle",
-                    "blockType": "command",
-                    "text": "turtle turn right [n] degrees",
-                    "arguments": {
-                        "n": {
-                            "type": "number",
-                            "defaultValue": "90"
-                        },
-                    }
-            },            
-            {
-                    "opcode": "turnTurtle",
-                    "blockType": "command",
-                    "text": "turtle [dir] [n] degrees",
-                    "arguments": {
-                        "dir": {
-                            "type": "string",
-                            "menu": "turnMenu",
-                            "defaultValue": "pitch"
-                        },
-                        "n": {
-                            "type": "number",
-                            "defaultValue": "90"
-                        },
-                    }
-            },            
-            {
-                    "opcode": "pen",
-                    "blockType": "command",
-                    "text": "turtle pen [state]",
-                    "arguments": {
-                        "state": {
-                            "type": "number",
-                            "defaultValue": 1,
-                            "menu": "penMenu"
-                        }
-                    }
-            },            
-            {
-                    "opcode": "turtleBlock",
-                    "blockType": "command",
-                    "text": "turtle pen block [b]",
-                    "arguments": {
-                        "b": {
-                            "type": "string",
-                            "defaultValue": "Stone (0)",
-                            "menu": "blockMenu"
-                        }
-                    }
-            },            
-            {
-                    "opcode": "turtleBlock",
-                    "blockType": "command",
-                    "text": "turtle pen block with id [b]",
-                    "arguments": {
-                        "b": {
-                            "type": "string",
-                            "defaultValue": "Stone (0)",
-                        }
-                    }
-            },
-            {
-                    "opcode": "turtleBlock",
-                    "blockType": "command",
-                    "text": "turtle pen block [b]",
-                    "arguments": {
-                        "b": {
-                            "type": "string",
-                            "defaultValue": "Stone",
-                            "menu": "commonMenu"
-                        },
-                    }
-            },            
-            {
-                    "opcode": "turtleThickness",
-                    "blockType": "command",
-                    "text": "turtle pen thickness [n]",
-                    "arguments": {
-                        "n": {
-                            "type": "number",
-                            "defaultValue": 1,
-                        }
-                    }
-            },            
-            {
-                    "opcode": "setTurtlePosition",
-                    "blockType": "command",
-                    "text": "turtle move to ([x],[y],[z])",
-                    "arguments": {
-                        "x": {
-                            "type": "number",
-                            "defaultValue": 0
-                        },
-                        "y": {
-                            "type": "number",
-                            "defaultValue": 0
-                        },
-                        "z": {
-                            "type": "number",
-                            "defaultValue": 0
-                        },
-                    }
-            },            
-            {
-                    "opcode": "resetTurtleAngle",
-                    "blockType": "command",
-                    "text": "turtle reset to [n] degrees",
-                    "arguments": {
-                        "n": {
-                            "type": "number",
-                            "defaultValue": "0"
-                        },
-                    }
-            },            
-            {
-                    "opcode": "fill",
-                    "blockType": "command",
-                    "text": "fill from (x [x1] y [y1] z [z1]) to (x [x2] y [y2] z [z2]) with [b]",
-                    "arguments": {
-                        "x1": {"type": "string", "defaultValue": "~"},
-                        "y1": {"type": "string", "defaultValue": "~"},
-                        "z1": {"type": "string", "defaultValue": "~"},
-                        "x2": {"type": "string", "defaultValue": "~"},
-                        "y2": {"type": "string", "defaultValue": "~"},
-                        "z2": {"type": "string", "defaultValue": "~"},
-                        "b": {"type": "string", "menu": "blockMenu", "defaultValue": "Stone"},
-                    }
             },
             {
                     "opcode": "sign",
@@ -1093,6 +873,30 @@ class FruitJuice {
                     }
             },
             {
+                    "opcode": "spawnEntity",
+                    "blockType": "command",
+                    "text": "spawn [entity] at ([x],[y],[z])",
+                    "arguments": {
+                        "entity": {
+                            "type": "string",
+                            "defaultValue": "120", //villager
+                            "menu": "entityMenu"
+                        },
+                        "x": {
+                            "type": "number",
+                            "defaultValue": "0"
+                        },
+                        "y": {
+                            "type": "number",
+                            "defaultValue": "0"
+                        },
+                        "z": {
+                            "type": "number",
+                            "defaultValue": "0"
+                        },
+                    }
+            },
+            {
                     "opcode": "removeEntity",
                     "blockType": "command",
                     "text": "remove entity [id]",
@@ -1101,15 +905,291 @@ class FruitJuice {
                     }
             },
             {
-                    "opcode": "pointPlayer",
+                    "opcode": "suspend",
                     "blockType": "command",
-                    "text": "point player towards (x [x] y [y] z [z])",
+                    "text": "suspend drawing",
                     "arguments": {
-                        "x": {"type": "string", "defaultValue": "~"},
+                    }
+            },
+            {
+                    "opcode": "resume",
+                    "blockType": "command",
+                    "text": "resume drawing",
+                    "arguments": {
+                    }
+            },
+            "---",
+            // ---- chests
+            {
+                    "opcode": "putItem",
+                    "blockType": "command",
+                    "text": "put [n] [item] in chest at (x [x] y [y] z [z])",
+                    "arguments": {
+                        "n": {"type": "number", "defaultValue": 1},
+                        "item": {"type": "string", "defaultValue": "diamond"},
+                        "x": {"type": "string", "defaultValue": "~1"},
                         "y": {"type": "string", "defaultValue": "~"},
                         "z": {"type": "string", "defaultValue": "~"},
                     }
             },
+            {
+                    "opcode": "putBook",
+                    "blockType": "command",
+                    "text": "put book titled [title] by [author] saying [words] in chest at (x [x] y [y] z [z])",
+                    "arguments": {
+                        "title": {"type": "string", "defaultValue": "My Story"},
+                        "author": {"type": "string", "defaultValue": "me"},
+                        "words": {"type": "string", "defaultValue": "Once upon a time..."},
+                        "x": {"type": "string", "defaultValue": "~1"},
+                        "y": {"type": "string", "defaultValue": "~"},
+                        "z": {"type": "string", "defaultValue": "~"},
+                    }
+            },
+            "---",
+            // ---- the turtle
+            {
+                    "opcode": "moveTurtle",
+                    "blockType": "command",
+                    "text": "turtle [dir] [n]",
+                    "arguments": {
+                        "dir": {
+                            "type": "number",
+                            "menu": "moveMenu",
+                            "defaultValue": 1
+                        },
+                        "n": {
+                            "type": "number",
+                            "defaultValue": "1"
+                        },
+                    }
+            },
+            {
+                    "opcode": "leftTurtle",
+                    "blockType": "command",
+                    "text": "turtle turn left [n] degrees",
+                    "arguments": {
+                        "n": {
+                            "type": "number",
+                            "defaultValue": "90"
+                        },
+                    }
+            },
+            {
+                    "opcode": "rightTurtle",
+                    "blockType": "command",
+                    "text": "turtle turn right [n] degrees",
+                    "arguments": {
+                        "n": {
+                            "type": "number",
+                            "defaultValue": "90"
+                        },
+                    }
+            },
+            {
+                    "opcode": "turnTurtle",
+                    "blockType": "command",
+                    "text": "turtle [dir] [n] degrees",
+                    "arguments": {
+                        "dir": {
+                            "type": "string",
+                            "menu": "turnMenu",
+                            "defaultValue": "pitch"
+                        },
+                        "n": {
+                            "type": "number",
+                            "defaultValue": "90"
+                        },
+                    }
+            },
+            {
+                    "opcode": "pen",
+                    "blockType": "command",
+                    "text": "turtle pen [state]",
+                    "arguments": {
+                        "state": {
+                            "type": "number",
+                            "defaultValue": 1,
+                            "menu": "penMenu"
+                        }
+                    }
+            },
+            {
+                    "opcode": "turtleBlock",
+                    "blockType": "command",
+                    "text": "turtle pen block [b]",
+                    "arguments": {
+                        "b": {
+                            "type": "string",
+                            "defaultValue": "Stone (0)",
+                            "menu": "blockMenu"
+                        }
+                    }
+            },
+            {
+                    "opcode": "turtleBlock",
+                    "blockType": "command",
+                    "text": "turtle pen block with id [b]",
+                    "arguments": {
+                        "b": {
+                            "type": "string",
+                            "defaultValue": "Stone (0)",
+                        }
+                    }
+            },
+            {
+                    "opcode": "turtleBlock",
+                    "blockType": "command",
+                    "text": "turtle pen block [b]",
+                    "arguments": {
+                        "b": {
+                            "type": "string",
+                            "defaultValue": "Stone",
+                            "menu": "commonMenu"
+                        },
+                    }
+            },
+            {
+                    "opcode": "turtleThickness",
+                    "blockType": "command",
+                    "text": "turtle pen thickness [n]",
+                    "arguments": {
+                        "n": {
+                            "type": "number",
+                            "defaultValue": 1,
+                        }
+                    }
+            },
+            {
+                    "opcode": "setTurtlePosition",
+                    "blockType": "command",
+                    "text": "turtle move to ([x],[y],[z])",
+                    "arguments": {
+                        "x": {
+                            "type": "number",
+                            "defaultValue": 0
+                        },
+                        "y": {
+                            "type": "number",
+                            "defaultValue": 0
+                        },
+                        "z": {
+                            "type": "number",
+                            "defaultValue": 0
+                        },
+                    }
+            },
+            {
+                    "opcode": "resetTurtleAngle",
+                    "blockType": "command",
+                    "text": "turtle reset to [n] degrees",
+                    "arguments": {
+                        "n": {
+                            "type": "number",
+                            "defaultValue": "0"
+                        },
+                    }
+            },
+            {
+                    "opcode": "getTurtleX",
+                    "blockType": "reporter",
+                    "text": "Turtle x [mode] position",
+                    "arguments": {
+                        "mode": {
+                            "type": "number",
+                            "defaultValue": 0,
+                            "menu": "modeMenu"
+                        },
+                    }
+            },
+            {
+                    "opcode": "getTurtleY",
+                    "blockType": "reporter",
+                    "text": "Turtle y [mode] position",
+                    "arguments": {
+                        "mode": {
+                            "type": "number",
+                            "defaultValue": 0,
+                            "menu": "modeMenu"
+                        },
+                    }
+            },
+            {
+                    "opcode": "getTurtleZ",
+                    "blockType": "reporter",
+                    "text": "Turtle z [mode] position",
+                    "arguments": {
+                        "mode": {
+                            "type": "number",
+                            "defaultValue": 0,
+                            "menu": "modeMenu"
+                        },
+                    }
+            },
+            {
+                    "opcode": "getTurtleVector",
+                    "blockType": "reporter",
+                    "text": "Turtle vector [mode] position",
+                    "arguments": {
+                        "mode": {
+                            "type": "number",
+                            "defaultValue": 0,
+                            "menu": "modeMenu"
+                        },
+                    }
+            },
+            {
+                    "opcode": "saveTurtle",
+                    "blockType": "command",
+                    "text": "turtle save",
+                    "arguments": {
+                    }
+            },
+            {
+                    "opcode": "restoreTurtle",
+                    "blockType": "command",
+                    "text": "turtle restore",
+                    "arguments": {
+                    }
+            },
+            "---",
+            // ---- positions as one value
+            {
+                    "opcode": "makeVector",
+                    "blockType": "reporter",
+                    "text": "vector ([x],[y],[z])",
+                    "arguments": {
+                        "x": {
+                            "type": "number",
+                            "defaultValue": 0,
+                        },
+                        "y": {
+                            "type": "number",
+                            "defaultValue": 0,
+                        },
+                        "z": {
+                            "type": "number",
+                            "defaultValue": 0,
+                        },
+                    }
+            },
+            {
+                    "opcode": "extractFromVector",
+                    "blockType": "reporter",
+                    "text": "[coordinate]-coordinate of vector [vector]",
+                    "arguments": {
+                        "coordinate": {
+                            "type": "number",
+                            "defaultValue": 0,
+                            "menu": "coordinateMenu"
+                        },
+                        "vector": {
+                            "type": "string",
+                            "defaultValue": "0,0,0",
+                        },
+                    }
+            },
+            "---",
+            // ---- worlds
             {
                     "opcode": "worldList",
                     "blockType": "reporter",
@@ -1130,66 +1210,13 @@ class FruitJuice {
                         "name": {"type": "string", "defaultValue": "world"},
                     }
             },
-            {
-                    "opcode": "setHealth",
-                    "blockType": "command",
-                    "text": "set health to [v]",
-                    "arguments": {
-                        "v": {"type": "number", "defaultValue": 20},
-                    }
-            },
-            {
-                    "opcode": "setFood",
-                    "blockType": "command",
-                    "text": "set food to [v]",
-                    "arguments": {
-                        "v": {"type": "number", "defaultValue": 20},
-                    }
-            },
-            {
-                    "opcode": "showTitle",
-                    "blockType": "command",
-                    "text": "show title [title] subtitle [sub] for [stay] frames",
-                    "arguments": {
-                        "title": {"type": "string", "defaultValue": "Hello!"},
-                        "sub": {"type": "string", "defaultValue": ""},
-                        "stay": {"type": "number", "defaultValue": 60},
-                    }
-            },
-            {
-                    "opcode": "saveTurtle",
-                    "blockType": "command",
-                    "text": "turtle save",
-                    "arguments": {
-                    }
-            },            
-            {
-                    "opcode": "restoreTurtle",
-                    "blockType": "command",
-                    "text": "turtle restore",
-                    "arguments": {
-                    }
-            },            
-            {
-                    "opcode": "suspend",
-                    "blockType": "command",
-                    "text": "suspend drawing",
-                    "arguments": {
-                    }
-            },            
-            {
-                    "opcode": "resume",
-                    "blockType": "command",
-                    "text": "resume drawing",
-                    "arguments": {
-                    }
-            },            
             ],
         "menus": {
             moveMenu: [{text:"forward",value:1}, {text:"back",value:-1}],
             penMenu: [{text:"down",value:1}, {text:"up",value:0}],
             coordinateMenu: [{text:"x",value:0}, {text:"y",value:1}, {text:"z",value:2}],
             turnMenu: [ "yaw", "pitch", "roll" ],
+            launchMenu: { acceptReporters: true, items: [ "up", "forward", "back" ] },
             modeMenu: [{text:"exact",value:1},{text:"block",value:0}],
             // acceptReporters, so the entity can be picked from the list
             // OR worked out -- which is what the second, numeric
@@ -1464,6 +1491,8 @@ class FruitJuice {
 
     // Complain once per distinct problem: these run inside loops.
     blockProblem(msg) {
+        // How Java says a name was misspelled.
+        msg = String(msg).replace(/No enum constant [\w.]+\.(\w+)/, "there is nothing called $1");
         if (this._warned === undefined) this._warned = {};
         console.warn("FruitJuice: " + msg);
         if (!this._warned[msg]) {
@@ -1583,6 +1612,17 @@ class FruitJuice {
             while ((nl = rjm.rxBuffer.indexOf("\n")) >= 0) {
                 var line = rjm.rxBuffer.slice(0, nl);
                 rjm.rxBuffer = rjm.rxBuffer.slice(nl + 1);
+                // Most commands that change something answer only when they
+                // fail. That failure is not the answer to whatever was asked
+                // next: taking it for one hands every later question the reply
+                // before its own. The failure names its command, so it can be
+                // told apart. (Not all do; those still go to the next waiter.)
+                var failed = /^Fail,((?:world|player|entity|chat|events)\.[\w.]+)(?::| is not)/.exec(line);
+                if (failed && rjm.pending.length > 0 &&
+                    rjm.pending[0].sent.indexOf(failed[1] + "(") !== 0) {
+                    rjm.blockProblem("Minecraft could not do that. " + line.slice(5));
+                    continue;
+                }
                 var waiter = rjm.pending.shift();
                 if (waiter === undefined) continue;  // nothing asked for this
                 clearTimeout(waiter.timer);
@@ -1955,6 +1995,43 @@ class FruitJuice {
                 // order, or a flurry of them plays backwards.
                 return rjm.hits.length > 0 ? ""+rjm.hits.shift().slice(0,3) : "";
             });
+    };
+
+    // Each message is handed out once, oldest first, and "" means nobody has
+    // said anything new. So in a forever loop, "if next chat message = castle"
+    // builds one castle, not a castle every time round.
+    nextChat() {
+        if (this.chats.length > 0) return this.takeChat();
+        return this.sendAndReceive("events.chat.posts()").then(reply => {
+            if (!reply || reply.indexOf("Fail,") === 0) return "";
+            // id,message|id,message -- and a message can contain a | itself,
+            // so only a | with an id after it starts another.
+            reply.split(/\|(?=-?\d+,)/).forEach(post => {
+                var comma = post.indexOf(",");
+                if (comma < 0) return;
+                this.chats.push({id: post.slice(0, comma), msg: post.slice(comma + 1).trim()});
+            });
+            return this.chats.length > 0 ? this.takeChat() : "";
+        });
+    };
+
+    takeChat() {
+        this.lastChat = this.chats.shift();
+        return this.lastChat.msg;
+    };
+
+    // Whoever said the message "next chat message" gave out last. The name is
+    // the one "select player" takes.
+    whoSaid() {
+        var post = this.lastChat;
+        if (post === null) return "";
+        if (post.name !== undefined) return post.name;
+        return this.sendAndReceive("entity.getName("+post.id+")", {quiet: true}).then(name => {
+            // They may have logged off since.
+            if (name.indexOf("Fail,") === 0) return "somebody";
+            post.name = name;
+            return name;
+        });
     };
 
     extractFromVector({vector,coordinate}) {
@@ -2403,6 +2480,116 @@ class FruitJuice {
 
     switchWorld({name}) {
         return this.sendAndReceive("world.setWorld("+name+")");
+    };
+
+    // Power 1 is about 20 blocks a second. Held to 10, because a mistyped 1000
+    // would send the player past the edge of the loaded world.
+    launchPlayer({way,power}) {
+        var p = Math.max(-10, Math.min(10, parseFloat(power)));
+        if (isNaN(p)) return;
+        way = String(way).trim().toLowerCase();
+        if (way !== "forward" && way !== "back") {
+            this.send("player.addForce(0,"+p+",0)");
+            return;
+        }
+        if (way === "back") p = -p;
+        return this.sendAndReceive("player.getDirection()").then(reply => {
+            var look = reply.split(",").map(parseFloat);
+            if (look.length !== 3 || look.some(isNaN)) return;
+            // The way they are looking, so looking up is a cannon. Plus a small
+            // hop, or somebody standing on the ground just scrapes along it.
+            this.send("player.addForce("+look[0]*p+","+(look[1]*p+0.3)+","+look[2]*p+")");
+        });
+    };
+
+    // A number, or "" when there is no player to ask about.
+    getNumber(command) {
+        return this.sendAndReceive(command).then(reply => {
+            var n = parseFloat(reply);
+            return isNaN(n) ? "" : n;
+        });
+    };
+
+    getHealth() {
+        return this.getNumber("player.getHealth()");
+    };
+
+    getFood() {
+        return this.getNumber("player.getFoodLevel()");
+    };
+
+    // Do something with the first empty slot of whatever holds items there.
+    //
+    // One at a time: finding the slot and filling it are two messages, and two
+    // scripts doing it at once would both find the same slot.
+    withFreeSlot(coords, action) {
+        return this.withCoords([coords], at => {
+            var pos = at.map(Math.floor).join(",");
+            var turn = this.chestTurn.then(() => this.sendAndReceive("world.getContainer("+pos+")"))
+                .then(reply => {
+                    if (reply.indexOf("Fail,") === 0) return;    // already reported
+                    // 27|0,BREAD,12|4,COMPASS,1
+                    var parts = reply.split("|");
+                    var taken = parts.slice(1).map(function(p) { return parseInt(p, 10); });
+                    var slot = 0;
+                    while (taken.indexOf(slot) >= 0) slot++;
+                    if (slot >= parseInt(parts[0], 10)) {
+                        this.blockProblem("There is no room left in the chest at " + pos + ".");
+                        return;
+                    }
+                    this.send(action(pos + "," + slot));
+                    // Answers only if it failed, so ask something that always
+                    // answers: a failure is then read, and shown, before it.
+                    return this.sendAndReceive("world.getContainer("+pos+")");
+                });
+            // The next one waits for this one, and is not stopped if it fails.
+            this.chestTurn = turn.catch(function() {});
+            return turn.then(function() {});
+        });
+    };
+
+    putItem({n,item,x,y,z}) {
+        // Not resolveBlock: that complains about anything that is not a block,
+        // and most of what goes in a chest is not. The server says if there is
+        // no such thing.
+        var name = String(item).trim().toUpperCase().split(" ").join("_");
+        return this.withFreeSlot([x,y,z], where =>
+            "world.setContainerItem("+where+","+name+","+n+")");
+    };
+
+    putBook({title,author,words,x,y,z}) {
+        // Commas split a command and brackets end one, so the text travels
+        // percent-encoded.
+        var enc = function(t) {
+            return encodeURIComponent(String(t)).replace(/[()]/g, function(c) {
+                return c === "(" ? "%28" : "%29";
+            });
+        };
+        var pages = this.bookPages(String(words));
+        if (pages.length > 100) {
+            this.blockProblem("A book holds 100 pages, so the end of '" + title + "' was left out.");
+            pages = pages.slice(0, 100);
+        }
+        var text = [title, author].concat(pages).map(enc).join(",");
+        return this.withFreeSlot([x,y,z], where => "world.setBook("+where+","+text+")");
+    };
+
+    // Cut at spaces into pages of up to 200 letters, which is about 12 lines. A
+    // page may hold more than it can show, and the rest is lost off the bottom.
+    bookPages(text) {
+        var pages = [], page = "";
+        text.trim().split(/\s+/).forEach(function(word) {
+            var letters = Array.from(word);         // so an emoji is never halved
+            while (letters.length > 200) {
+                if (page) { pages.push(page); page = ""; }
+                pages.push(letters.splice(0, 200).join(""));
+            }
+            word = letters.join("");
+            if (page && page.length + 1 + word.length > 200) { pages.push(page); page = word; }
+            else page = page ? page + " " + word : word;
+        });
+        pages.push(page);
+        return pages;
     };
 
     setHealth({v}) {
