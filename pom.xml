@@ -5,7 +5,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.jdeast</groupId>
     <artifactId>FruitJuice</artifactId>
-    <version>0.5.6</version>
+    <version>0.5.7</version>
     <build>
         <plugins>
             <plugin>
