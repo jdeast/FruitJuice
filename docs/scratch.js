@@ -2441,7 +2441,13 @@ class FruitJuice {
         // something the user did not ask for.
         return this.withCoords([[x,y,z]], at =>
             this.send("world.setSign("+at.map(Math.floor)+",OAK_SIGN,"+dir+","+
-                      l1+","+l2+","+l3+","+l4+")"));
+                      [l1,l2,l3,l4].map(this.encodeLine).join(",")+")"));
+    };
+
+    // A comma would end the line and start another, so it goes as %2C. A percent
+    // sign only needs hiding where it would be read as one of those.
+    encodeLine(text) {
+        return String(text).replace(/%(?=[0-9A-Fa-f]{2})/g, "%25").replace(/,/g, "%2C");
     };
 
     explode({x,y,z,power}) {
@@ -2601,7 +2607,7 @@ class FruitJuice {
     };
 
     showTitle({title,sub,stay}) {
-        this.send("player.sendTitle("+title+","+sub+",10,"+stay+",10)");
+        this.send("player.sendTitle("+this.encodeLine(title)+","+this.encodeLine(sub)+",10,"+stay+",10)");
     };
 
     setPlayer({playerName}) {

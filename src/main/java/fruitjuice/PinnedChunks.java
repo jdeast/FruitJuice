@@ -47,7 +47,7 @@ public class PinnedChunks {
      * script builds in at one time, and small enough that a runaway loop cannot
      * pin the world.
      */
-    static final int MAX_PINNED_CHUNKS = 64;
+    public static final int MAX_PINNED_CHUNKS = 64;
 
     private final Plugin plugin;
 
