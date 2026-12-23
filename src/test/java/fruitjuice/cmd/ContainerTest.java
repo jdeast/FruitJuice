@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.abort;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
@@ -53,6 +54,19 @@ class ContainerTest {
         new CmdWorld(session).execute(world, command, args);
     }
 
+    /**
+     * From API 1.21 on, Material looks items up in the server's registry, and a
+     * unit test has no server. The tests that name an item still run against the
+     * version the pom pins; against a newer one they are skipped, not failed.
+     */
+    private static void needsItems() {
+        try {
+            Material.BREAD.isItem();
+        } catch (LinkageError | NullPointerException noServer) {
+            abort("this API needs a running server to look up an item");
+        }
+    }
+
     private String refusal(String command, String... args) {
         return assertThrows(IllegalArgumentException.class, () -> run(command, args)).getMessage();
     }
@@ -60,6 +74,7 @@ class ContainerTest {
     @Test
     @DisplayName("an item goes in the slot asked for, and nothing is sent back")
     void putsAnItem() {
+        needsItems();
         barrel();
         run("setContainerItem", "0", "0", "0", "4", "bread", "12");
         ArgumentCaptor<ItemStack> put = ArgumentCaptor.forClass(ItemStack.class);
@@ -80,6 +95,7 @@ class ContainerTest {
     @Test
     @DisplayName("a bad slot, amount or block is refused in words, and nothing is written")
     void refusals() {
+        needsItems();
         barrel();
         assertTrue(refusal("setContainerItem", "0", "0", "0", "27", "BREAD").contains("0 to 26"));
         assertTrue(refusal("setContainerItem", "0", "0", "0", "0", "BREAD", "65").contains("1 to 64"));
@@ -95,6 +111,7 @@ class ContainerTest {
     @Test
     @DisplayName("half of a double chest answers for its own slots")
     void chestUsesItsOwnHalf() {
+        needsItems();
         Chest state = mock(Chest.class);
         when(state.getBlockInventory()).thenReturn(inventory);
         blockIs(Material.CHEST, state, 27);
@@ -106,6 +123,7 @@ class ContainerTest {
     @Test
     @DisplayName("a lectern takes books and nothing else")
     void lecternTakesOnlyBooks() {
+        needsItems();
         Lectern state = mock(Lectern.class);
         when(state.getInventory()).thenReturn(inventory);
         blockIs(Material.LECTERN, state, 1);

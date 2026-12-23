@@ -1,8 +1,10 @@
 package fruitjuice.cmd;
 
 import fruitjuice.FruitJuicePlugin;
+import fruitjuice.PinnedChunks;
 import fruitjuice.RemoteSession;
 import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -33,6 +35,10 @@ import org.bukkit.inventory.meta.BookMeta;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class CmdWorld {
 	private final String preFix = "world.";
@@ -68,6 +74,18 @@ public class CmdWorld {
 			}
 
 			session.send(getBlocks(loc1, loc2));
+
+			// world.getBlocksData
+		} else if (command.equals("getBlocksData")) {
+			Location loc1 = session.parseRelativeBlockLocation(args[0], args[1], args[2]);
+			Location loc2 = session.parseRelativeBlockLocation(args[3], args[4], args[5]);
+			long volume = fillVolume(loc1, loc2);
+			if (volume > MAX_FILL_BLOCKS) {
+				session.send("Fail,that region is " + volume + " blocks; the most is "
+						+ MAX_FILL_BLOCKS + ". Check the corner coordinates.");
+				return;
+			}
+			session.send(getBlocksData(loc1, loc2));
 
 			// world.getBlockData
 		} else if (command.equals("getBlockData")) {
@@ -252,7 +270,7 @@ public class CmdWorld {
 
 				// write the text to the sign
 				for (int i = 5; i - 5 < 4 && i < args.length; i++) {
-					sign.setLine(i - 5, args[i]);
+					sign.setLine(i - 5, decodeLine(args[i]));
 				}
 				sign.update();
 			}
@@ -273,10 +291,37 @@ public class CmdWorld {
 				Sign sign = (Sign) signState;
 
 				for (int i = 5; i - 5 < 4 && i < args.length; i++) {
-					sign.setLine(i - 5, args[i]);
+					sign.setLine(i - 5, decodeLine(args[i]));
 				}
 				sign.update();
 			}
+
+			// world.getSign
+		} else if (command.equals("getSign")) {
+			Block block = world.getBlockAt(session.parseRelativeBlockLocation(args[0], args[1], args[2]));
+			BlockState state = block.getState();
+			if (!(state instanceof Sign)) {
+				throw new IllegalArgumentException("the block there is " + block.getType() + ", not a sign");
+			}
+			String[] lines = ((Sign) state).getLines();
+			for (int i = 0; i < lines.length; i++) {
+				lines[i] = encodeText(lines[i]);
+			}
+			session.send(String.join(",", lines));
+
+			// world.getEntities
+		} else if (command.equals("getEntities")) {
+			Location loc1 = session.parseRelativeBlockLocation(args[0], args[1], args[2]);
+			Location loc2 = session.parseRelativeBlockLocation(args[3], args[4], args[5]);
+			EntityType type = null;
+			if (args.length > 6 && !args[6].trim().isEmpty()) {
+				type = parseEntityType(args[6]);
+				if (type == null) {
+					session.send("Fail,No entity type called " + args[6]);
+					return;
+				}
+			}
+			session.send(getEntities(world, loc1, loc2, type));
 
 			// world.setContainerItem
 		} else if (command.equals("setContainerItem")) {
@@ -405,6 +450,31 @@ public class CmdWorld {
 	 */
 	static String decodeText(String s) {
 		return URLDecoder.decode(s.replace("+", "%2B"), StandardCharsets.UTF_8);
+	}
+
+	private static final Pattern ESCAPES = Pattern.compile("(?:%[0-9A-Fa-f]{2})+");
+
+	/**
+	 * One line of a sign or title, which may be percent-encoded like a book.
+	 *
+	 * Not decodeText, because these took plain text for years before anything
+	 * encoded it. A sign that says "100% wool" has to go on saying so, so only
+	 * whole %XX escapes are read and every other percent sign is just itself.
+	 */
+	static String decodeLine(String s) {
+		Matcher m = ESCAPES.matcher(s);
+		StringBuffer out = new StringBuffer();
+		while (m.find()) {
+			String text = URLDecoder.decode(m.group(), StandardCharsets.UTF_8);
+			// U+FFFD is what bytes that are not UTF-8 turn into.
+			m.appendReplacement(out, Matcher.quoteReplacement(text.indexOf('\uFFFD') >= 0 ? m.group() : text));
+		}
+		return m.appendTail(out).toString();
+	}
+
+	/** Only what the protocol would trip over, so replies stay readable. */
+	static String encodeText(String s) {
+		return s.replace("%", "%25").replace(",", "%2C").replace("\n", "%0A").replace("\r", "%0D");
 	}
 
 	/** {title, author, page, page, ...} from the arguments, checked against the game's limits. */
@@ -623,6 +693,93 @@ public class CmdWorld {
 		}
 
 		return blockData.substring(0, blockData.length() > 0 ? blockData.length() - 1 : 0);    // We don't want last comma
+	}
+
+	/**
+	 * Blocks with their states, in the order getBlocks uses.
+	 *
+	 * Spelled out for every block this would be some 80 characters each, and
+	 * most of a region is the same few blocks. So the reply is the different
+	 * ones once, separated by '|', then a '/', then which of them each block is.
+	 * They are written the way setBlock reads them, OAK_STAIRS[facing=east;half=top],
+	 * so what is read here can be sent straight back.
+	 */
+	private String getBlocksData(Location pos1, Location pos2) {
+		World world = pos1.getWorld();
+		int minX = Math.min(pos1.getBlockX(), pos2.getBlockX()), maxX = Math.max(pos1.getBlockX(), pos2.getBlockX());
+		int minY = Math.min(pos1.getBlockY(), pos2.getBlockY()), maxY = Math.max(pos1.getBlockY(), pos2.getBlockY());
+		int minZ = Math.min(pos1.getBlockZ(), pos2.getBlockZ()), maxZ = Math.max(pos1.getBlockZ(), pos2.getBlockZ());
+
+		Map<BlockData, Integer> seen = new HashMap<>();
+		StringBuilder kinds = new StringBuilder();
+		StringBuilder which = new StringBuilder();
+		for (int y = minY; y <= maxY; ++y) {
+			for (int x = minX; x <= maxX; ++x) {
+				for (int z = minZ; z <= maxZ; ++z) {
+					BlockData data = world.getBlockAt(x, y, z).getBlockData();
+					Integer kind = seen.get(data);
+					if (kind == null) {
+						kind = seen.size();
+						seen.put(data, kind);
+						if (kind > 0) kinds.append('|');
+						kinds.append(blockSpec(data.getAsString()));
+					}
+					if (which.length() > 0) which.append(',');
+					which.append(kind);
+				}
+			}
+		}
+		return kinds.append('/').append(which).toString();
+	}
+
+	/** minecraft:oak_stairs[facing=east,half=top] as OAK_STAIRS[facing=east;half=top]. */
+	static String blockSpec(String data) {
+		int open = data.indexOf('[');
+		String name = open < 0 ? data : data.substring(0, open);
+		return name.substring(name.indexOf(':') + 1).toUpperCase()
+				+ (open < 0 ? "" : data.substring(open).replace(',', ';'));
+	}
+
+	/**
+	 * The most chunks one getEntities may search: 128 by 128 blocks.
+	 *
+	 * Each may have to be read from disk on the main thread first. It is also as
+	 * many as PinnedChunks will hold, so one call never lets go of what it found.
+	 */
+	static final int MAX_ENTITY_CHUNKS = PinnedChunks.MAX_PINNED_CHUNKS;
+
+	/** id,TYPE,x,y,z for everything in the region, separated by '|'. */
+	private String getEntities(World world, Location pos1, Location pos2, EntityType type) {
+		int minX = Math.min(pos1.getBlockX(), pos2.getBlockX()), maxX = Math.max(pos1.getBlockX(), pos2.getBlockX());
+		int minY = Math.min(pos1.getBlockY(), pos2.getBlockY()), maxY = Math.max(pos1.getBlockY(), pos2.getBlockY());
+		int minZ = Math.min(pos1.getBlockZ(), pos2.getBlockZ()), maxZ = Math.max(pos1.getBlockZ(), pos2.getBlockZ());
+		long chunks = ((long) (maxX >> 4) - (minX >> 4) + 1) * ((long) (maxZ >> 4) - (minZ >> 4) + 1);
+		if (chunks > MAX_ENTITY_CHUNKS) {
+			throw new IllegalArgumentException("that region covers " + chunks + " chunks; the most is "
+					+ MAX_ENTITY_CHUNKS + " (128 by 128 blocks). Search it in parts.");
+		}
+
+		StringBuilder found = new StringBuilder();
+		for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
+			for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+				Chunk chunk = world.getChunkAt(cx, cz);
+				boolean any = false;
+				for (Entity entity : chunk.getEntities()) {
+					Location at = entity.getLocation();
+					if (at.getBlockX() < minX || at.getBlockX() > maxX || at.getBlockY() < minY
+							|| at.getBlockY() > maxY || at.getBlockZ() < minZ || at.getBlockZ() > maxZ) continue;
+					if (type != null && entity.getType() != type) continue;
+					any = true;
+					if (found.length() > 0) found.append('|');
+					found.append(entity.getEntityId()).append(',').append(entity.getType().name())
+							.append(',').append(session.locationToRelative(at));
+				}
+				// An id means nothing once the chunk unloads, and with nobody
+				// near that is moments away. So hold it, as for a spawn.
+				if (any) plugin.pinnedChunks().pin(session, chunk);
+			}
+		}
+		return found.toString();
 	}
 
 	// updates a block

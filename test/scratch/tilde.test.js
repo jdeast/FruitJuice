@@ -76,6 +76,13 @@ async function main() {
     same("sign, mixed", f.log, ["world.setSign(-11,70,22,OAK_SIGN,NORTH,a,b,,)"]);
 
     f = session();
+    await f.sign({x: "1", y: "2", z: "3", dir: "EAST", l1: "Sit, please", l2: "100% wool", l3: "50%25", l4: 7});
+    f.showTitle({title: "Hello, world", sub: "", stay: 60});
+    same("a comma stays in its line, on signs and titles", f.log,
+         ["world.setSign(1,2,3,OAK_SIGN,EAST,Sit%2C please,100% wool,50%2525,7)",
+          "player.sendTitle(Hello%2C world,,10,60,10)"]);
+
+    f = session();
     await f.explode({x: T, y: T, z: "~10", power: 3});
     same("explosion", f.log, ["world.createExplosion(-11,64,30,3)"]);
 

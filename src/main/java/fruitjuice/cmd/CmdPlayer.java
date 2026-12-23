@@ -370,8 +370,8 @@ public class CmdPlayer {
             // player.sendTitle
         } else if (command.equals("sendTitle")) {
 
-			String title = args[0];
-			String subTitle = args[1];
+			String title = CmdWorld.decodeLine(args[0]);
+			String subTitle = CmdWorld.decodeLine(args[1]);
 			Integer fadeIn = Integer.parseInt(args[2]);
 			Integer stay = Integer.parseInt(args[3]);
 			Integer fadeOut = Integer.parseInt(args[4]);

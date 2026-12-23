@@ -43,6 +43,7 @@ Anything that returns a value replies with a single line. Anything that fails re
  - `world.getBlock(x, y, z)` -> material name, e.g. `OAK_STAIRS`
  - `world.getBlockData(x, y, z)` -> the block's full state, e.g. `minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]`. Note this value contains commas inside its brackets, so read the whole line rather than splitting it on commas.
  - `world.getBlocks(x1, y1, z1, x2, y2, z2)` -> comma-separated material names for the whole cuboid
+ - `world.getBlocksData(x1, y1, z1, x2, y2, z2)` -> the same blocks with their states. Each different block once, separated by `|`, then a `/`, then the number of the one at each place, counting from 0: `AIR|OAK_STAIRS[facing=east;half=top]/0,0,1,0`. The blocks are written the way `setBlock` takes them, and the order is that of `getBlocks`.
  - `world.getBlockTypes()` -> comma-separated list of every material this server can actually place. Correct for the server's Minecraft version, and excludes items that are not blocks. Prefer this to a hardcoded list.
  - `world.setBlock(x, y, z, block)` -> none. Takes two further optional arguments: a facing (`NORTH`, `SOUTH`, `EAST`, `WEST`, `UP`, `DOWN`) and an attached face (`WALL`, `FLOOR`, `CEILING`). Omit them to let Minecraft choose. Beds, doors and tall plants automatically fill both of the blocks they occupy.
  - `world.setBlocks(x1, y1, z1, x2, y2, z2, block)` -> none. Fills a cuboid. Does not take a facing.
@@ -54,9 +55,16 @@ Anything that returns a value replies with a single line. Anything that fails re
  - `world.spawnEntity(x, y, z, entityType)` -> the new entity's id. Takes a name
    (`PIG`, `WARDEN`) or an old numeric id. Names are the only way to reach anything
    added since Minecraft 1.13, which has no numeric id.
+ - `world.getEntities(x1, y1, z1, x2, y2, z2, entityType)` -> `id,TYPE,x,y,z` for each
+   entity in the region, separated by `|`, players included. `entityType` is optional.
+   At most 64 chunks at a time, which is 128 by 128 blocks. The chunks where something
+   is found are held loaded until the session closes, because an id means nothing once
+   its chunk unloads.
  - `world.createExplosion(x, y, z, power)` -> none
  - `world.setSign(x, y, z, signType, facing, line1, line2, line3, line4)` -> none. `signType` is a material such as `OAK_SIGN`; `facing` is a direction name, not a number.
  - `world.setWallSign(x, y, z, signType, facing, line1, line2, line3, line4)` -> none
+ - The lines of a sign, and of `player.sendTitle`, may be percent-encoded like a book: `%2C` is a comma. A percent sign that is not followed by two hex digits is just a percent sign, so plain text needs no change.
+ - `world.getSign(x, y, z)` -> the four lines on the front of a sign, separated by commas. `%2C` is a comma in the text and `%25` a percent sign. Replies `Fail,` if the block is not a sign.
  - `world.setContainerItem(x, y, z, slot, item, amount)` -> none. Puts an item in one slot of a chest, barrel, furnace, shelf or any other block that holds items. `amount` is optional and defaults to 1; `AIR` empties the slot. Slots count from 0. Each half of a double chest has its own 0 to 26. Replies `Fail,` if the block holds no items or has no such slot.
 - `world.getContainer(x, y, z)` -> the number of slots, then `slot,ITEM,amount` for each slot in use, separated by `|`, e.g. `27|0,BREAD,12|4,COMPASS,1`
 - `world.setBook(x, y, z, slot, title, author, page1, page2, ...)` -> none. Puts a written book in a container slot; on a lectern, use slot 0. The title, author and pages are percent-encoded as in a URL, because the protocol splits on commas and line breaks: `%2C` is a comma, `%0A` a line break, `%25` a percent sign. A title is at most 32 characters, a page 1023, a book 100 pages. A page shows about 14 short lines in Java Edition, so text can fit the limit and still run off the page.
