@@ -237,6 +237,7 @@ $("examples").onchange = function () {
 $("run").onclick = run;
 $("stop").onclick = stop;
 $("save").onclick = function () {
+    if (APP) { tell("save?name=minecraft.py", editor.getValue()); return; }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([editor.getValue()], {type: "text/x-python"}));
     a.download = "minecraft.py";
@@ -251,7 +252,10 @@ $("port").value = saved.port || "14711";
 
 async function begin() {
     if (APP) {
+        // The app opens on whichever page was used last.
+        if (load("pyncraft.page") === "scratch") { location.replace("/scratch/?load_plugin=scratch.js"); return; }
         document.body.className = "app";
+        $("scratch").onclick = function () { location.href = "/scratch/?load_plugin=scratch.js"; };
         $("copy").onclick = function () { tell("copy"); this.textContent = "Copied"; };
         startPython();
         listen();

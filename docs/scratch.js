@@ -494,7 +494,7 @@ class FruitJuice {
 		    "arguments": {
 			"playerName": {
 			    "type": "string",
-			    "defaultValue": ""
+			    "defaultValue": "Steve"
 			},
 		    }
 		},
@@ -533,7 +533,7 @@ class FruitJuice {
                     "text": "show title [title] subtitle [sub] for [stay] frames",
                     "arguments": {
                         "title": {"type": "string", "defaultValue": "Hello!"},
-                        "sub": {"type": "string", "defaultValue": ""},
+                        "sub": {"type": "string", "defaultValue": " "},
                         "stay": {"type": "number", "defaultValue": 60},
                     }
             },
@@ -855,8 +855,8 @@ class FruitJuice {
                         "dir": {"type": "string", "menu": "signMenu", "defaultValue": "NORTH"},
                         "l1": {"type": "string", "defaultValue": "made in"},
                         "l2": {"type": "string", "defaultValue": "Scratch"},
-                        "l3": {"type": "string", "defaultValue": ""},
-                        "l4": {"type": "string", "defaultValue": ""},
+                        "l3": {"type": "string", "defaultValue": " "},
+                        "l4": {"type": "string", "defaultValue": " "},
                     }
             },
             {
@@ -901,7 +901,7 @@ class FruitJuice {
                     "blockType": "command",
                     "text": "remove entity [id]",
                     "arguments": {
-                        "id": {"type": "string", "defaultValue": ""},
+                        "id": {"type": "string", "defaultValue": "0"},
                     }
             },
             {
