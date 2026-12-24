@@ -60,7 +60,8 @@ Anything that returns a value replies with a single line. Anything that fails re
  - `world.getEntityTypes()` -> spawnable entity types as `id,NAME` pairs separated by `|`
  - `world.spawnEntity(x, y, z, entityType)` -> the new entity's id. Takes a name
    (`PIG`, `WARDEN`) or an old numeric id. Names are the only way to reach anything
-   added since Minecraft 1.13, which has no numeric id.
+   added since Minecraft 1.13, which has no numeric id. With whole numbers it appears at the corner
+   of that block, and with a fraction exactly there: `10.5, 64, 10.5` is the middle.
  - `world.getEntities(x1, y1, z1, x2, y2, z2, entityType)` -> `id,TYPE,x,y,z` for each
    entity in the region, separated by `|`, players included. `entityType` is optional.
    At most 64 chunks at a time, which is 128 by 128 blocks. The chunks where something
@@ -75,6 +76,14 @@ Anything that returns a value replies with a single line. Anything that fails re
 - `world.getContainer(x, y, z)` -> the number of slots, then `slot,ITEM,amount` for each slot in use, separated by `|`, e.g. `27|0,BREAD,12|4,COMPASS,1`
 - `world.setBook(x, y, z, slot, title, author, page1, page2, ...)` -> none. Puts a written book in a container slot; on a lectern, use slot 0. The title, author and pages are percent-encoded as in a URL, because the protocol splits on commas and line breaks: `%2C` is a comma, `%0A` a line break, `%25` a percent sign. A title is at most 32 characters, a page 1023, a book 100 pages. A page shows about 14 short lines in Java Edition, so text can fit the limit and still run off the page.
 - `world.setPicture(x, y, z, facing, picture, locked)` -> none. Hangs a map with a picture on it in an item frame at that block, or changes the picture already there. `facing` is the way it looks: `NORTH`, `SOUTH`, `EAST`, `WEST`, `UP` or `DOWN`; there must be a solid block behind it. `picture` is 128 by 128 dots of red, green and blue bytes, row by row from the top left, in base64. The nearest colours a map can show are used. Players cannot knock the picture down, even in creative mode, unless `locked` is `false`; it is optional. To take a picture down, hang it again with `false` and break it, or use `entity.remove`. Pictures are saved in `plugins/FruitJuice/pictures` and drawn again after a restart.
+- `world.getBook(x, y, z, slot)` -> `title,author,page1,page2,...` of the book in that slot, percent-encoded as for `setBook`. `slot` is optional and defaults to 0, which is the one on a lectern.
+- `world.getFrames(x1, y1, z1, x2, y2, z2)` -> `id,x,y,z,FACING,ITEM,locked` for each item frame in the region, separated by `|`. `ITEM` is `AIR` for an empty frame. To fill one, use `entity.setItem`.
+- `world.keepAwake(x1, z1, x2, z2)` -> none. Keeps the chunks between two columns running with no player near: redstone, hoppers, carts and creatures. Lasts until the session closes or calls `world.letSleep()`. At most 64 chunks, across all sessions.
+- `world.settle(x1, y1, z1, x2, y2, z2)` -> how many blocks were touched. `setBlock` and `setBlocks` do not tell the blocks around them, so fences do not join, stairs do not turn corners, and water and sand stay where they are put. This lets a region settle as if it had been built by hand. Anything that cannot stay, such as a torch with nothing behind it, falls off. Water flows and sand falls only where a player is near or `world.keepAwake` is on. At most 131072 blocks at a time.
+- `world.setTime(time)` -> none. `sunrise`, `morning`, `day`, `noon`, `sunset`, `night`, `midnight`, or a number from 0 (morning) to 24000. `world.getTime()` answers with the number.
+- `world.setWeather(kind, seconds)` -> none. `clear`, `rain` or `thunder`. `seconds` is optional and defaults to 600.
+- `world.playSound(x, y, z, sound, volume, pitch)` -> none. `sound` is a name from the game's own `/playsound`, such as `block.bell.use`. `volume` (up to 10) and `pitch` (0.5 to 2) are optional and default to 1.
+- `world.spawnParticle(x, y, z, particle, count, spread)` -> none. `HEART`, `FLAME`, `NOTE`, `CLOUD` and so on. `count` (up to 1000, normally 20) and `spread` in blocks (normally 0.5) are optional.
 - `world.getWorlds()` -> the names of every world on the server, separated by `|`, e.g. `world|world_nether|world_the_end`
  - `world.getCurrentWorld()` -> the name of the world this session is building in
  - `world.setWorld(name)` -> the name it switched to. Points this session at another world; every later coordinate is read in that world. Replies `Fail,` if there is no world by that name.
@@ -116,6 +125,12 @@ The same positional commands, but the entity id is required rather than optional
  - `entity.addForce(id, x, y, z)` -> none. Adds to the entity's velocity.
  - `entity.remove(id)` -> the id that was removed. Deletes the entity, undoing a `world.spawnEntity`. Replies `Fail,` if there is no such entity, or if the id belongs to a player -- Minecraft ignores a remove on a player, so this says so rather than reporting a success that changed nothing.
  - `entity.getName(id)` -> the entity's name
+ - `entity.setName(id, name)` -> none. A name that floats above it. Percent-encoded like a line of a sign; empty takes it away.
+ - `entity.setStay(id, stay)` -> none. With `true` the creature is saved with the world and does not vanish when nobody is near, as fish and monsters do.
+ - `entity.setStill(id, still)` -> none. With `true` it stands where it is and does nothing.
+ - `entity.setBaby(id, baby)` -> none
+ - `entity.setProfession(id, profession, level)` -> none. For a `VILLAGER`: `FARMER`, `LIBRARIAN` and so on. `level` is optional, 1 to 5, normally 2.
+ - `entity.setItem(id, where, item, amount)` -> none. `where` is `HAND`, `OFF_HAND`, `HEAD`, `CHEST`, `LEGS` or `FEET`. Works on creatures that can hold or wear things and on players, who keep what they had there. For an item frame `where` does not matter, and `AIR` empties it. `amount` is optional.
 
 ### events
 

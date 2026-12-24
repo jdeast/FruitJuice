@@ -46,6 +46,13 @@ public class FruitJuicePlugin extends JavaPlugin implements Listener {
 
 	private MapPictures mapPictures;
 
+	private AwakeChunks awakeChunks;
+
+	/** The places scripts keep awake with world.keepAwake. */
+	public AwakeChunks awakeChunks() {
+		return awakeChunks;
+	}
+
 	/** The pictures hung with world.setPicture. */
 	public MapPictures mapPictures() {
 		return mapPictures;
@@ -93,6 +100,8 @@ public class FruitJuicePlugin extends JavaPlugin implements Listener {
 
 		mapPictures = new MapPictures(getDataFolder().toPath().resolve("pictures"), getLogger());
 		mapPictures.restore();
+		awakeChunks = new AwakeChunks(this, getDataFolder().toPath().resolve("awake.txt"));
+		awakeChunks.cleanUp();
 
 		//setup session array
 		// Copy-on-write: onChatPosted iterates this from an async event thread while
@@ -351,6 +360,7 @@ public class FruitJuicePlugin extends JavaPlugin implements Listener {
 		spawnedEntities.clear();
 		// Chunks we were holding open must not stay loaded after we stop.
 		pinnedChunks().releaseEverything();
+		if (awakeChunks != null) awakeChunks.releaseEverything();
 		getServer().getScheduler().cancelTasks(this);
 		for (RemoteSession session : sessions) {
 			try {
