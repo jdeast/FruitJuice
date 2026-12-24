@@ -359,7 +359,9 @@ public class CmdWorld {
 			byte[] colours = MapPictures.colours(args[4]);
 			// Or the frame is gone before the next command, as with spawnEntity.
 			session.plugin.pinnedChunks().pin(session, world.getChunkAt(loc));
-			session.plugin.mapPictures().hang(loc, face, colours);
+			// Locked unless asked otherwise.
+			boolean locked = args.length < 6 || !args[5].trim().equalsIgnoreCase("false");
+			session.plugin.mapPictures().hang(loc, face, colours, locked);
 
 			// world.spawnEntity
 		} else if (command.equals("spawnEntity")) {
