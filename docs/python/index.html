@@ -22,6 +22,9 @@ main { flex:1; min-height:0; display:flex; }
 .CodeMirror { height:100%; font:15px/1.5 ui-monospace, Consolas, monospace; }
 #output { margin:0; padding:10px 12px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:#1d241b; color:#eef2ea; font:14px/1.5 ui-monospace, Consolas, monospace; }
 #output .err { color:#ffb4a8; } #output .note { color:#a9c7a2; }
+#join { padding:4px 16px 8px; border-bottom:1px solid var(--line); background:#fdf8e4; overflow:auto; max-height:60%; }
+#join h2 { font-size:1.1em; margin:8px 0; } #join ol { margin:0; padding-left:1.4em; } #join li { margin:4px 0; }
+.app .web, .app #save { display:none; }
 @media (max-width:700px) { main { flex-direction:column; } #editor { flex-grow:3; } #output { flex-grow:2; } #status { margin-left:0; } }
 </style>
 </head>
@@ -31,10 +34,24 @@ main { flex:1; min-height:0; display:flex; }
   <button id="stop" disabled>Stop</button>
   <label>Example <select id="examples"><option value="">Choose…</option></select></label>
   <button id="save">Download</button>
-  <label>Server <input id="host" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
-  <label>Port <input id="port" inputmode="numeric"></label>
+  <label class="web">Server <input id="host" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+  <label class="web">Port <input id="port" inputmode="numeric"></label>
   <span id="status" role="status">Starting…</span>
 </header>
+<!-- Only in the Android app. -->
+<section id="join" hidden>
+  <h2>Connect Minecraft</h2>
+  <p id="encrypted" hidden><strong>Minecraft asked for an encrypted connection.</strong> In its Settings, turn off
+    Require Encrypted Websockets, then type the command again.</p>
+  <ol>
+    <li>Put this app and Minecraft side by side (split screen). Switching away from Minecraft disconnects it.</li>
+    <li>In Minecraft's Settings, turn off <strong>Require Encrypted Websockets</strong>. You only do this once.</li>
+    <li>Open a world with <strong>cheats</strong> on.</li>
+    <li>Open the chat and type <code>/connect localhost:14712</code> <button id="copy">Copy</button></li>
+  </ol>
+  <p>Full screen works too: once connected, say <strong>run</strong> in Minecraft's chat to start your program, and
+    <strong>stop</strong> to stop it.</p>
+</section>
 <main>
   <div id="editor"></div>
   <pre id="output" aria-label="Output"></pre>
