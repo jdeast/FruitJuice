@@ -27,6 +27,7 @@ import org.bukkit.block.data.type.TrapDoor;
 import org.bukkit.block.data.type.WallSign;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
+import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
@@ -35,8 +36,10 @@ import org.bukkit.inventory.meta.BookMeta;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -352,6 +355,55 @@ public class CmdWorld {
 			book.setItemMeta(meta);
 			putItem(block, args[3], book);
 
+			// world.getBook
+		} else if (command.equals("getBook")) {
+			Inventory inventory = container(world.getBlockAt(session.parseRelativeBlockLocation(args[0], args[1], args[2])));
+			int slot = args.length > 3 ? Integer.parseInt(args[3].trim()) : 0;
+			session.send(describeBook(slot < 0 || slot >= inventory.getSize() ? null : inventory.getItem(slot)));
+
+			// world.getFrames
+		} else if (command.equals("getFrames")) {
+			session.send(getFrames(world, session.parseRelativeBlockLocation(args[0], args[1], args[2]),
+					session.parseRelativeBlockLocation(args[3], args[4], args[5])));
+
+			// world.keepAwake
+		} else if (command.equals("keepAwake")) {
+			Location a = session.parseRelativeBlockLocation(args[0], "0", args[1]);
+			Location b = args.length > 3 ? session.parseRelativeBlockLocation(args[2], "0", args[3]) : a;
+			plugin.awakeChunks().keep(session, world, a.getBlockX() >> 4, a.getBlockZ() >> 4, b.getBlockX() >> 4, b.getBlockZ() >> 4);
+
+			// world.letSleep
+		} else if (command.equals("letSleep")) {
+			plugin.awakeChunks().release(session);
+
+			// world.settle
+		} else if (command.equals("settle")) {
+			Location a = session.parseRelativeBlockLocation(args[0], args[1], args[2]);
+			Location b = session.parseRelativeBlockLocation(args[3], args[4], args[5]);
+			session.send(Settle.settle(world, a.getBlockX(), a.getBlockY(), a.getBlockZ(), b.getBlockX(), b.getBlockY(), b.getBlockZ()));
+
+			// world.getTime
+		} else if (command.equals("getTime")) {
+			session.send(world.getTime());
+
+			// world.setTime
+		} else if (command.equals("setTime")) {
+			world.setTime(Mood.time(args[0]));
+
+			// world.setWeather
+		} else if (command.equals("setWeather")) {
+			Mood.weather(world, args[0], args.length > 1 ? args[1] : "600");
+
+			// world.playSound
+		} else if (command.equals("playSound")) {
+			Mood.sound(session.parseRelativeLocation(args[0], args[1], args[2]), args[3],
+					args.length > 4 ? args[4] : "1", args.length > 5 ? args[5] : "1");
+
+			// world.spawnParticle
+		} else if (command.equals("spawnParticle")) {
+			Mood.particle(session.parseRelativeLocation(args[0], args[1], args[2]), args[3],
+					args.length > 4 ? args[4] : "20", args.length > 5 ? args[5] : "0.5");
+
 			// world.setPicture
 		} else if (command.equals("setPicture")) {
 			Location loc = session.parseRelativeBlockLocation(args[0], args[1], args[2]);
@@ -365,7 +417,11 @@ public class CmdWorld {
 
 			// world.spawnEntity
 		} else if (command.equals("spawnEntity")) {
-			Location loc = session.parseRelativeBlockLocation(args[0], args[1], args[2]);
+			// Exactly there if a coordinate has a fraction. Whole numbers mean
+			// the corner of the block, as they always have.
+			boolean exact = hasFraction(args[0]) || hasFraction(args[1]) || hasFraction(args[2]);
+			Location loc = exact ? session.parseRelativeLocation(args[0], args[1], args[2])
+					: session.parseRelativeBlockLocation(args[0], args[1], args[2]);
 			EntityType type = parseEntityType(args[3]);
 			if (type == null) {
 				session.send("Fail,No entity type called " + args[3]);
@@ -561,6 +617,40 @@ public class CmdWorld {
 			throw new IllegalArgumentException("a " + block.getType() + " holds only books, not " + item.getType());
 		}
 		inventory.setItem(slot, item);
+	}
+
+	static boolean hasFraction(String number) {
+		double value = Double.parseDouble(number);
+		return value != Math.floor(value);
+	}
+
+	/** Title, author and pages, percent-encoded the way setBook takes them. */
+	static String describeBook(ItemStack item) {
+		if (item == null || !(item.getItemMeta() instanceof BookMeta)) {
+			throw new IllegalArgumentException("there is no book in that slot");
+		}
+		BookMeta book = (BookMeta) item.getItemMeta();
+		StringBuilder out = new StringBuilder().append(encodeText(orEmpty(book.getTitle()))).append(',').append(encodeText(orEmpty(book.getAuthor())));
+		for (String page : book.getPages()) out.append(',').append(encodeText(page));
+		return out.toString();
+	}
+
+	private static String orEmpty(String text) {
+		return text == null ? "" : text;
+	}
+
+	/** id,x,y,z,FACING,ITEM,locked for each item frame, separated by '|'. */
+	private String getFrames(World world, Location pos1, Location pos2) {
+		StringBuilder out = new StringBuilder();
+		for (Entity entity : entitiesIn(world, pos1, pos2)) {
+			if (!(entity instanceof ItemFrame)) continue;
+			ItemFrame frame = (ItemFrame) entity;
+			if (out.length() > 0) out.append('|');
+			out.append(frame.getEntityId()).append(',').append(session.blockLocationToRelative(frame.getLocation()))
+					.append(',').append(frame.getFacing()).append(',').append(frame.getItem().getType().name())
+					.append(',').append(frame.isFixed());
+		}
+		return out.toString();
 	}
 
 	/** The number of slots, then slot,MATERIAL,amount for each slot in use, separated by '|'. */
@@ -762,6 +852,17 @@ public class CmdWorld {
 
 	/** id,TYPE,x,y,z for everything in the region, separated by '|'. */
 	private String getEntities(World world, Location pos1, Location pos2, EntityType type) {
+		StringBuilder found = new StringBuilder();
+		for (Entity entity : entitiesIn(world, pos1, pos2)) {
+			if (type != null && entity.getType() != type) continue;
+			if (found.length() > 0) found.append('|');
+			found.append(entity.getEntityId()).append(',').append(entity.getType().name())
+					.append(',').append(session.locationToRelative(entity.getLocation()));
+		}
+		return found.toString();
+	}
+
+	private List<Entity> entitiesIn(World world, Location pos1, Location pos2) {
 		int minX = Math.min(pos1.getBlockX(), pos2.getBlockX()), maxX = Math.max(pos1.getBlockX(), pos2.getBlockX());
 		int minY = Math.min(pos1.getBlockY(), pos2.getBlockY()), maxY = Math.max(pos1.getBlockY(), pos2.getBlockY());
 		int minZ = Math.min(pos1.getBlockZ(), pos2.getBlockZ()), maxZ = Math.max(pos1.getBlockZ(), pos2.getBlockZ());
@@ -771,7 +872,7 @@ public class CmdWorld {
 					+ MAX_ENTITY_CHUNKS + " (128 by 128 blocks). Search it in parts.");
 		}
 
-		StringBuilder found = new StringBuilder();
+		List<Entity> found = new ArrayList<Entity>();
 		for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
 			for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
 				Chunk chunk = world.getChunkAt(cx, cz);
@@ -780,18 +881,15 @@ public class CmdWorld {
 					Location at = entity.getLocation();
 					if (at.getBlockX() < minX || at.getBlockX() > maxX || at.getBlockY() < minY
 							|| at.getBlockY() > maxY || at.getBlockZ() < minZ || at.getBlockZ() > maxZ) continue;
-					if (type != null && entity.getType() != type) continue;
 					any = true;
-					if (found.length() > 0) found.append('|');
-					found.append(entity.getEntityId()).append(',').append(entity.getType().name())
-							.append(',').append(session.locationToRelative(at));
+					found.add(entity);
 				}
 				// An id means nothing once the chunk unloads, and with nobody
 				// near that is moments away. So hold it, as for a spawn.
 				if (any) plugin.pinnedChunks().pin(session, chunk);
 			}
 		}
-		return found.toString();
+		return found;
 	}
 
 	// updates a block

@@ -3,9 +3,19 @@ package fruitjuice.cmd;
 import fruitjuice.FruitJuicePlugin;
 import fruitjuice.RemoteSession;
 import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.entity.Ageable;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.ItemFrame;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Villager;
+import org.bukkit.inventory.EntityEquipment;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
+
+import java.util.Locale;
 
 public class CmdEntity {
 	private final String preFix = "entity.";
@@ -135,6 +145,48 @@ public class CmdEntity {
 			// up one reply out of step.
 			session.send(removedId);
 
+			// entity.setName
+		} else if (command.equals("setName")) {
+			notAPlayer(entity);
+			String name = args.length > 1 ? CmdWorld.decodeLine(args[1]) : "";
+			if (name.length() > 64) throw new IllegalArgumentException("a name is at most 64 characters, got " + name.length());
+			entity.setCustomName(name.isEmpty() ? null : name);
+			entity.setCustomNameVisible(!name.isEmpty());
+
+			// entity.setStay
+		} else if (command.equals("setStay")) {
+			// Saved with the world, and not cleared away when nobody is near.
+			notAPlayer(entity);
+			boolean stay = yes(args, 1);
+			if (entity instanceof LivingEntity) ((LivingEntity) entity).setRemoveWhenFarAway(!stay);
+			if (stay) entity.setPersistent(true);
+
+			// entity.setStill
+		} else if (command.equals("setStill")) {
+			notAPlayer(entity);
+			alive(entity).setAI(!yes(args, 1));
+
+			// entity.setBaby
+		} else if (command.equals("setBaby")) {
+			if (!(entity instanceof Ageable)) throw new IllegalArgumentException(entity.getType() + " has no young");
+			if (yes(args, 1)) ((Ageable) entity).setBaby();
+			else ((Ageable) entity).setAdult();
+
+			// entity.setProfession
+		} else if (command.equals("setProfession")) {
+			if (!(entity instanceof Villager)) throw new IllegalArgumentException("only a VILLAGER has a profession, not " + entity.getType());
+			Villager villager = (Villager) entity;
+			int level = args.length > 2 ? Integer.parseInt(args[2].trim()) : 2;
+			if (level < 1 || level > 5) throw new IllegalArgumentException("a villager's level is from 1 to 5, not " + args[2]);
+			villager.setProfession(Villager.Profession.valueOf(args[1].trim().toUpperCase(Locale.ROOT)));
+			// One who has never traded gives the job up when no workplace is near.
+			villager.setVillagerLevel(level);
+			villager.setVillagerExperience(Math.max(1, villager.getVillagerExperience()));
+
+			// entity.setItem
+		} else if (command.equals("setItem")) {
+			setItem(entity, args[1], CmdWorld.itemStack(args[2], args.length > 3 ? args[3] : "1"));
+
 			// entity.getListName
 		} else if (command.equals("getName")) {
 			if (entity instanceof Player) {
@@ -150,5 +202,47 @@ public class CmdEntity {
 			session.send("Fail," + preFix + command + " is not supported.");
 		}
 
+	}
+
+	private static boolean yes(String[] args, int i) {
+		return args.length <= i || !(args[i].trim().equalsIgnoreCase("false") || args[i].trim().equals("0"));
+	}
+
+	private static void notAPlayer(Entity entity) {
+		if (entity instanceof Player) throw new IllegalArgumentException("that is a player, " + ((Player) entity).getName());
+	}
+
+	private static LivingEntity alive(Entity entity) {
+		if (!(entity instanceof LivingEntity)) throw new IllegalArgumentException(entity.getType() + " is not alive");
+		return (LivingEntity) entity;
+	}
+
+	/** Give a creature or a player something to wear or hold, or put it in an item frame. */
+	private static void setItem(Entity entity, String where, ItemStack item) {
+		if (entity instanceof ItemFrame) {
+			((ItemFrame) entity).setItem(item);
+			return;
+		}
+		EquipmentSlot slot;
+		switch (where.trim().toUpperCase(Locale.ROOT)) {
+			case "HAND": slot = EquipmentSlot.HAND; break;
+			case "OFF_HAND": slot = EquipmentSlot.OFF_HAND; break;
+			case "HEAD": slot = EquipmentSlot.HEAD; break;
+			case "CHEST": slot = EquipmentSlot.CHEST; break;
+			case "LEGS": slot = EquipmentSlot.LEGS; break;
+			case "FEET": slot = EquipmentSlot.FEET; break;
+			default: throw new IllegalArgumentException("an item goes on HAND, OFF_HAND, HEAD, CHEST, LEGS or FEET, not " + where);
+		}
+		EntityEquipment equipment = alive(entity).getEquipment();
+		if (equipment == null) throw new IllegalArgumentException(entity.getType() + " cannot hold or wear anything");
+		ItemStack before = equipment.getItem(slot);
+		equipment.setItem(slot, item);
+		// Whatever a player had there goes to their pack, or to their feet if it is full.
+		if (entity instanceof Player && before != null && before.getType() != Material.AIR) {
+			Player player = (Player) entity;
+			for (ItemStack left : player.getInventory().addItem(before).values()) {
+				player.getWorld().dropItem(player.getLocation(), left);
+			}
+		}
 	}
 }
