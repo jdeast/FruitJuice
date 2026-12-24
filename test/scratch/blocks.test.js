@@ -204,6 +204,10 @@ ok("it is only remembered after the connection works",
 ok("the fill block exists and uses setBlocks",
    opcodes.indexOf("fill") >= 0 && /fill\s*\(\{[^}]*\}\)\s*\{[\s\S]*?world\.setBlocks/.test(code));
 
+// Scratch leaves an empty default out, and the text box then says "undefined",
+// which is also what the block sends.
+ok("no text box starts out as the word undefined", !/"defaultValue":\s*""/.test(code));
+
 console.log("");
 if (failures) {
     console.log(failures + " failed");

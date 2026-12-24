@@ -1,5 +1,6 @@
 import {newPipe, Writer, DATA, OPENED, FAILED, CLOSED, INPUT} from "./pipe.js";
 import {EXAMPLES} from "./examples.js";
+import {APP} from "./config.js";
 
 const $ = function (id) { return document.getElementById(id); };
 const SERVER_KEY = "fruitjuice.server";      // shared with the Scratch page
@@ -95,16 +96,19 @@ async function connect(host, port) {
 
 // ---- Python ----
 
-let worker = null, stopFlag = null, running = false, ready = false, killTimer = null, runs = 0;
+let worker = null, stopFlag = null, fromChat = false, lastError = "", running = false, ready = false, killTimer = null, runs = 0;
 
 function buttons() { $("run").disabled = !ready || running; $("stop").disabled = !running; }
 
 function startPython() {
     ready = false;
     buttons();
-    const pipe = newPipe();
-    writer = new Writer(pipe);
-    stopFlag = new Uint8Array(new SharedArrayBuffer(1));
+    let pipe = null;
+    if (!APP) {
+        pipe = newPipe();
+        writer = new Writer(pipe);
+        stopFlag = new Uint8Array(new SharedArrayBuffer(1));
+    }
     worker = new Worker("worker.js", {type: "module"});
     worker.onmessage = function (e) { received(e.data); };
     worker.onerror = function () { received({type: "broken", text: "The Python worker could not start."}); };
@@ -114,7 +118,13 @@ function startPython() {
 function finished(how) {
     clearTimeout(killTimer);
     running = false;
-    drop();
+    if (APP) {
+        tell("end?stopped=" + (how === "stopped"));
+        // Whoever started it from the chat may not see this page.
+        if (fromChat) tell("say", how === "done" ? "Your program has finished." : how === "stopped" ?
+            "Your program was stopped." : "Your program stopped: " + lastError);
+        fromChat = false;
+    } else drop();
     status(how === "done" ? "Finished" : how === "stopped" ? "Stopped" : "Stopped by an error");
     buttons();
 }
@@ -122,10 +132,16 @@ function finished(how) {
 function received(m) {
     if (m.type === "status") status(m.text);
     else if (m.type === "ready") { ready = true; status("Ready"); buttons(); }
-    else if (m.type === "print") print(m.text, m.err ? "err" : "");
+    else if (m.type === "print") {
+        print(m.text, m.err ? "err" : "");
+        if (m.err) lastError = m.text.trim().split("\n").pop() || lastError;
+    }
     else if (m.type === "open") connect(m.host, m.port);
     else if (m.type === "send") { if (socket) socket.send(m.bytes); }
-    else if (m.type === "ask") writer.write(INPUT, window.prompt(m.prompt) || "");
+    else if (m.type === "ask") {
+        const said = window.prompt(m.prompt) || "";
+        if (APP) tell("input", said); else writer.write(INPUT, said);
+    }
     else if (m.type === "finished") finished(m.how);
     else if (m.type === "broken") {
         running = ready = false;
@@ -142,15 +158,19 @@ function run() {
     buttons();
     $("output").textContent = "";
     status("Running");
-    stopFlag[0] = 0;
+    lastError = "";
+    if (!APP) stopFlag[0] = 0;
     worker.postMessage({type: "run", source: editor.getValue()});
 }
 
 function stop() {
     if (!running) return;
     status("Stopping…");
-    stopFlag[0] = 2;            // what Pyodide reads as Ctrl-C
-    writer.wake();
+    if (APP) tell("stop");
+    else {
+        stopFlag[0] = 2;        // what Pyodide reads as Ctrl-C
+        writer.wake();
+    }
     // A program can ignore that. Nothing can ignore this.
     clearTimeout(killTimer);
     killTimer = setTimeout(function () {
@@ -158,6 +178,38 @@ function stop() {
         finished("stopped");
         startPython();
     }, 3000);
+}
+
+// ---- in the Android app ----
+
+function tell(what, body) {
+    return fetch("/api/" + what, {method: "POST", headers: {"X-FruitJuice": "1"}, body: body || ""});
+}
+
+// Hears from the app when Minecraft comes, goes, or somebody says "run" in its
+// chat. It asks and is kept waiting until there is news, because timers nearly
+// stop while the page is not on the screen.
+async function listen() {
+    let seen = 0;
+    while (true) {
+        try {
+            const r = await tell("news?after=" + seen);
+            if (!r.ok) throw new Error("status " + r.status);
+            const news = await r.json();
+            seen = news.number;
+            $("join").hidden = news.connected;
+            $("encrypted").hidden = !news.encrypted;
+            for (const word of news.said) {
+                if (word === "stop") stop();
+                else if (running) tell("say", "Your program is running already. Say stop to stop it.");
+                else if (!ready) tell("say", "Python is still starting. Say run again in a moment.");
+                else { run(); fromChat = true; }
+            }
+        } catch (e) {
+            console.error(e);
+            await new Promise(function (r) { setTimeout(r, 1000); });
+        }
+    }
 }
 
 // ---- the page ----
@@ -185,6 +237,7 @@ $("examples").onchange = function () {
 $("run").onclick = run;
 $("stop").onclick = stop;
 $("save").onclick = function () {
+    if (APP) { tell("save?name=minecraft.py", editor.getValue()); return; }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([editor.getValue()], {type: "text/x-python"}));
     a.download = "minecraft.py";
@@ -198,6 +251,16 @@ $("host").value = saved.ip || "localhost";
 $("port").value = saved.port || "14711";
 
 async function begin() {
+    if (APP) {
+        // The app opens on whichever page was used last.
+        if (load("pyncraft.page") === "scratch") { location.replace("/scratch/?load_plugin=scratch.js"); return; }
+        document.body.className = "app";
+        $("scratch").onclick = function () { location.href = "/scratch/?load_plugin=scratch.js"; };
+        $("copy").onclick = function () { tell("copy"); this.textContent = "Copied"; };
+        startPython();
+        listen();
+        return;
+    }
     if (!window.crossOriginIsolated) {
         // The first visit installs sw.js; the second is served through it.
         const RELOADED = "fruitjuice.python.reloaded";

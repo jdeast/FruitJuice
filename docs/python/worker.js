@@ -1,32 +1,38 @@
 import {Reader} from "./pipe.js";
-import {loadPyodide} from "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.mjs";
+import {APP, PYODIDE, PYNCRAFT} from "./config.js";
+import {makePage} from "./inapp.js";
 
-const PYNCRAFT = "pyncraft==0.3.3";
-let py, reader, run;
+let py, reader, run, page;
 
 function say(type, more) { self.postMessage(Object.assign({type: type}, more)); }
 
-const nap = new Int32Array(new SharedArrayBuffer(4));
-const page = {
-    read: function (ms) {
-        const item = reader.read(ms);
-        return item === null ? undefined : py.toPy([item.kind, item.bytes]);
-    },
-    pause: function (ms) { Atomics.wait(nap, 0, 0, ms); },
-    checkStop: function () { py.checkInterrupt(); },
-    open: function (host, port) { say("open", {host: host, port: port}); },
-    send: function (data) {
-        const bytes = data.toJs ? data.toJs() : data;
-        if (data.destroy) data.destroy();
-        say("send", {bytes: bytes});
-    },
-    ask: function (prompt) { say("ask", {prompt: prompt}); },
-};
+function browserPage() {
+    const nap = new Int32Array(new SharedArrayBuffer(4));
+    return {
+        begin: function () {},
+        flush: function () {},
+        read: function (ms) {
+            const item = reader.read(ms);
+            return item === null ? undefined : py.toPy([item.kind, item.bytes]);
+        },
+        pause: function (ms) { Atomics.wait(nap, 0, 0, ms); },
+        checkStop: function () { py.checkInterrupt(); return false; },
+        open: function (host, port) { say("open", {host: host, port: port}); },
+        send: function (data) {
+            const bytes = data.toJs ? data.toJs() : data;
+            if (data.destroy) data.destroy();
+            say("send", {bytes: bytes});
+        },
+        ask: function (prompt) { say("ask", {prompt: prompt}); },
+    };
+}
 
 async function start(m) {
-    reader = new Reader(m.pipe);
     say("status", {text: "Loading Python…"});
-    py = await loadPyodide();
+    const {loadPyodide} = await import(PYODIDE + "pyodide.mjs");
+    py = await loadPyodide({indexURL: PYODIDE});
+    if (!APP) reader = new Reader(m.pipe);
+    page = APP ? makePage(function (x) { return py.toPy(x); }, say) : browserPage();
     const out = function (err) {
         const dec = new TextDecoder();
         return {write: function (b) { say("print", {text: dec.decode(b, {stream: true}), err: err}); return b.length; }};
@@ -34,14 +40,19 @@ async function start(m) {
     py.setStdout(out(false));
     py.setStderr(out(true));
     say("status", {text: "Loading pyncraft…"});
-    await py.loadPackage(["micropip", "numpy"], {messageCallback: function () {}});
-    const micropip = py.pyimport("micropip");
-    await micropip.install(PYNCRAFT);
+    const quietly = {messageCallback: function () {}};
+    if (APP) {
+        await py.loadPackage("numpy", quietly);
+        py.unpackArchive(await (await fetch(PYNCRAFT)).arrayBuffer(), "zip");
+    } else {
+        await py.loadPackage(["micropip", "numpy"], quietly);
+        await py.pyimport("micropip").install(PYNCRAFT);
+    }
     const code = await (await fetch(new URL("./browser.py", import.meta.url))).text();
     py.FS.writeFile("/home/pyodide/fruitjuice_browser.py", code);
     const shim = py.pyimport("fruitjuice_browser");
     shim.install(page);
-    py.setInterruptBuffer(m.stop);
+    if (!APP) py.setInterruptBuffer(m.stop);
     run = shim.run;
     say("ready");
 }
@@ -52,8 +63,10 @@ self.onmessage = async function (e) {
         if (m.type === "start") await start(m);
         else if (m.type === "run") {
             let how = "stopped";
+            page.begin();
             // Stop can land just outside the program, where nothing catches it.
             try { how = run(m.source); } catch (err) { if (!/KeyboardInterrupt/.test(err)) throw err; }
+            page.flush();
             say("finished", {how: how});
         }
     } catch (err) {

@@ -18,10 +18,15 @@ _page = None
 _connection = None      # the program's latest pyncraft Connection
 
 
+def check_stop():
+    if _page.checkStop():
+        raise KeyboardInterrupt
+
+
 def read(ms):
     """The next thing from the page as (kind, bytes), or None after `ms`."""
     item = _page.read(ms)
-    _page.checkStop()
+    check_stop()
     return None if item is None else (item[0], bytes(item[1]))
 
 
@@ -99,7 +104,7 @@ def sleep(seconds):
         raise ValueError("sleep length must be non-negative")
     end = time.monotonic() + seconds
     while True:
-        _page.checkStop()
+        check_stop()
         left = (end - time.monotonic()) * 1000
         if left <= 0:
             return
