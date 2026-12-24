@@ -8,7 +8,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
+import org.bukkit.event.hanging.HangingBreakEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
@@ -162,6 +164,18 @@ public class FruitJuicePlugin extends JavaPlugin implements Listener {
 		for (RemoteSession session : sessions) {
 			session.queueChatPostedEvent(event);
 		}
+	}
+
+	/** The first hit on a frame knocks the picture out of it. */
+	@EventHandler(ignoreCancelled = true)
+	public void onPictureHit(EntityDamageEvent event) {
+		if (mapPictures.isLocked(event.getEntity())) event.setCancelled(true);
+	}
+
+	/** The next one breaks the frame. */
+	@EventHandler(ignoreCancelled = true)
+	public void onPictureBroken(HangingBreakEvent event) {
+		if (mapPictures.isLocked(event.getEntity())) event.setCancelled(true);
 	}
 
 	@EventHandler(ignoreCancelled = true)

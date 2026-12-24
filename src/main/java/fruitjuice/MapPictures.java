@@ -122,8 +122,10 @@ public class MapPictures {
 	 * Hang a picture in the block at loc, or change the one that hangs there.
 	 * The same map is used again, so a picture can be changed as often as you
 	 * like without the world filling up with maps.
+	 *
+	 * A locked picture stays up when somebody hits it; see isLocked.
 	 */
-	public void hang(Location loc, BlockFace face, byte[] colours) {
+	public void hang(Location loc, BlockFace face, byte[] colours, boolean locked) {
 		World world = loc.getWorld();
 		ItemFrame frame = null;
 		for (Entity e : world.getChunkAt(loc).getEntities()) {
@@ -135,6 +137,7 @@ public class MapPictures {
 		if (frame != null) {
 			Picture there = pictureIn(frame);
 			if (there != null) {
+				frame.setFixed(locked);
 				there.show(colours);
 				save(((MapMeta) frame.getItem().getItemMeta()).getMapView().getId(), colours);
 				return;
@@ -160,6 +163,17 @@ public class MapPictures {
 		meta.setMapView(view);
 		map.setItemMeta(meta);
 		frame.setItem(map);
+		frame.setFixed(locked);
+	}
+
+	/**
+	 * Whether this is one of our pictures and locked. The lock is the game's own
+	 * "fixed" mark on the frame, which is saved with the world. But the game lets
+	 * players in creative mode break a fixed frame, and one careless click is
+	 * just what this is for, so the plugin turns those hits away as well.
+	 */
+	public boolean isLocked(Entity entity) {
+		return entity instanceof ItemFrame && ((ItemFrame) entity).isFixed() && pictureIn((ItemFrame) entity) != null;
 	}
 
 	private Picture pictureIn(ItemFrame frame) {
@@ -168,7 +182,7 @@ public class MapPictures {
 		return view == null ? null : pictures.get(view.getId());
 	}
 
-	private void draw(MapView view, byte[] colours) {
+	void draw(MapView view, byte[] colours) {
 		for (MapRenderer old : view.getRenderers()) view.removeRenderer(old);
 		Picture picture = new Picture(colours);
 		view.addRenderer(picture);
