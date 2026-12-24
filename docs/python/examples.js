@@ -35,6 +35,19 @@ for i, color in enumerate(colors):
         y = round(radius * sin(radians(angle)))
         mc.setBlock(pos.x + x, pos.y + y, pos.z + 10, color)
 `,
+"Turn blocks around": `# Four stairs that climb away from you, and four furnaces that look at you.
+from pyncraft.minecraft import Minecraft
+
+mc = Minecraft.create()
+pos = mc.player.getTilePos()
+
+ways = [("NORTH", 0, -1), ("SOUTH", 0, 1), ("EAST", 1, 0), ("WEST", -1, 0)]
+opposite = {"NORTH": "SOUTH", "SOUTH": "NORTH", "EAST": "WEST", "WEST": "EAST"}
+
+for way, x, z in ways:
+    mc.setBlock(pos.x + 2 * x, pos.y, pos.z + 2 * z, "OAK_STAIRS", way)
+    mc.setBlock(pos.x + 4 * x, pos.y + 1, pos.z + 4 * z, "FURNACE", opposite[way])
+`,
 "Leave a trail of flowers": `# Walk around on grass. Press Stop when you have had enough.
 import time
 from random import choice
