@@ -19,6 +19,21 @@ block = "GOLD_BLOCK"
 for i in range(height):
     mc.setBlock(pos.x + 3, pos.y + i, pos.z, block)
 `,
+"Build a pyramid": `from pyncraft.minecraft import Minecraft
+
+mc = Minecraft.create()
+pos = mc.player.getTilePos()
+
+# How many layers? Every layer is a square, one smaller all round.
+layers = 10
+x, y, z = pos.x + layers + 3, pos.y, pos.z
+
+for i in range(layers):
+    r = layers - 1 - i
+    mc.setBlocks(x - r, y + i, z - r, x + r, y + i, z + r, "SANDSTONE")
+
+mc.setBlock(x, y + layers, z, "GOLD_BLOCK")
+`,
 "Draw a rainbow": `from math import sin, cos, radians
 from pyncraft.minecraft import Minecraft
 
