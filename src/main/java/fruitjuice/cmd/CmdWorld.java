@@ -1,6 +1,7 @@
 package fruitjuice.cmd;
 
 import fruitjuice.FruitJuicePlugin;
+import fruitjuice.MapPictures;
 import fruitjuice.PinnedChunks;
 import fruitjuice.RemoteSession;
 import org.bukkit.Bukkit;
@@ -350,6 +351,15 @@ public class CmdWorld {
 			}
 			book.setItemMeta(meta);
 			putItem(block, args[3], book);
+
+			// world.setPicture
+		} else if (command.equals("setPicture")) {
+			Location loc = session.parseRelativeBlockLocation(args[0], args[1], args[2]);
+			BlockFace face = MapPictures.facing(args[3]);
+			byte[] colours = MapPictures.colours(args[4]);
+			// Or the frame is gone before the next command, as with spawnEntity.
+			session.plugin.pinnedChunks().pin(session, world.getChunkAt(loc));
+			session.plugin.mapPictures().hang(loc, face, colours);
 
 			// world.spawnEntity
 		} else if (command.equals("spawnEntity")) {

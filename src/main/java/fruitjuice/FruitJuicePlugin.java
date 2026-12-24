@@ -42,6 +42,13 @@ public class FruitJuicePlugin extends JavaPlugin implements Listener {
 
 	public List<RemoteSession> sessions;
 
+	private MapPictures mapPictures;
+
+	/** The pictures hung with world.setPicture. */
+	public MapPictures mapPictures() {
+		return mapPictures;
+	}
+
 
 	private LocationType locationType;
 
@@ -81,6 +88,9 @@ public class FruitJuicePlugin extends JavaPlugin implements Listener {
 			hitClickType = HitClickType.valueOf("RIGHT");
 		}
 		getLogger().info("Using " + hitClickType.name() + " clicks for hits");
+
+		mapPictures = new MapPictures(getDataFolder().toPath().resolve("pictures"), getLogger());
+		mapPictures.restore();
 
 		//setup session array
 		// Copy-on-write: onChatPosted iterates this from an async event thread while
