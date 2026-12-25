@@ -2649,7 +2649,30 @@ class FruitJuice {
     };
 
     setPlayer({playerName}) {
-	this.send("player.setPlayer("+playerName+")");
+        // The server wants the name exactly, and says nothing useful when it is
+        // not: whoever was selected stays selected, so the next block moves the
+        // wrong player. Tablet keyboards add spaces and capitals. So look at who
+        // is here, and send the name as the server spells it.
+        var plain = n => String(n).trim().toLowerCase();
+        var wanted = plain(playerName);
+        return this.sendAndReceive("world.getPlayerIds()").then(ids => {
+            if (!ids || ids.indexOf("Fail,") === 0) return;     // already reported
+            return Promise.all(ids.split("|").map(id =>
+                this.sendAndReceive("entity.getName("+id+")", {quiet: true}))).then(names => {
+                // They may have logged off since.
+                names = names.filter(n => n && n.indexOf("Fail,") !== 0);
+                var found = names.find(n => n === String(playerName)) ||
+                    names.find(n => plain(n) === wanted) ||
+                    // Servers put a dot before the names of Bedrock players.
+                    names.find(n => plain(n) === "." + wanted);
+                if (found === undefined) {
+                    this.blockProblem("There is no player called '" + String(playerName).trim() +
+                        "' here, so nobody new was selected. Players here: " + names.join(", ") + ".");
+                    return;
+                }
+                this.send("player.setPlayer("+found+")");
+            });
+        });
     };
 
 }

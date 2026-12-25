@@ -148,6 +148,11 @@ jobs:
       - name: Chat, chests and books
         run: node test/scratch/chat_and_chests.test.js
 
+      # The server keeps quiet about a name it does not know, and the next block
+      # then moves whoever was selected before.
+      - name: Selecting a player
+        run: node test/scratch/select_player.test.js
+
       # The examples use half the palette. This is everything a project saved on
       # somebody's own computer could be relying on.
       - name: Saved projects keep working
