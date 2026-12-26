@@ -58,9 +58,12 @@ function rememberServer(ip, port) {
     try {
         window.localStorage.setItem(SERVER_KEY,
             JSON.stringify({ip: String(ip), port: String(port)}));
+        return true;
     } catch (e) {
         // Storage refused. Not worth interrupting a lesson over: the address
-        // works for this session, it just will not be there tomorrow.
+        // works for this session, it just will not be there tomorrow. Only the
+        // block that does nothing else says so.
+        return false;
     }
 }
 
@@ -398,6 +401,32 @@ const FRUITJUICE_BLOCK_LABELS = {
 class FruitJuice {
     constructor(runtime) {
         this.clear();
+        if (runtime && typeof runtime.on === "function") this.watchRuns(runtime);
+    }
+
+    // A problem is told once for as long as the program runs, and again the next
+    // time. It used to be once until the page was reloaded, so whoever pressed
+    // the flag again without having fixed it saw nothing happen and no reason.
+    watchRuns(runtime) {
+        var flag = false;
+        // Scratch says a run has started after its first step, so what was told a
+        // moment ago belongs to it. Anything older was a late answer to the last.
+        runtime.on("PROJECT_RUN_START", () => {
+            for (var about of Object.keys(this._warned || {})) {
+                if (Date.now() - this._warned[about] > 1000) delete this._warned[about];
+            }
+        });
+        runtime.on("PROJECT_START", () => { this._warned = {}; flag = true; });
+        runtime.on("PROJECT_STOP_ALL", () => { flag = false; });
+        runtime.on("PROJECT_RUN_STOP", () => {
+            this._warned = {};
+            if (flag && this.savedBlocks != null && this.savedBlocks.size > 0) {
+                this.blockProblem("Drawing is still suspended, so nothing drawn since then has been " +
+                    "built (blocks waiting: " + this.savedBlocks.size + "). Use the resume drawing block to build them.",
+                    "suspended");
+            }
+            flag = false;
+        });
     }
     
     clear() {
@@ -1385,14 +1414,36 @@ class FruitJuice {
         };
     };
     
+    // A number, or null after saying that it is not one. The server reads what is
+    // not a number as 0, and builds in the wrong place without a word. Left
+    // empty it is 0, as everywhere in Scratch.
+    number(v) {
+        if (v === true || v === false) return Number(v);
+        if (v === null || v === undefined || String(v).trim() === "") return 0;
+        var n = parseFloat(v);
+        if (!isNaN(n)) return n;
+        this.blockProblem("'" + v + "' is not a number, so a block that needs one did nothing.");
+        return null;
+    }
+
+    // Three numbers, or null after saying what is wrong with them.
     parseXYZ(x,y,z) {
-        var coords = [];
+        var parts = [x,y,z];
         if (typeof(x)=="string" && x.indexOf(",") >= 0) {
-            return x.split(",").map(parseFloat);
+            parts = x.split(",");
+            if (parts.length < 3) {
+                this.blockProblem("'" + x + "' is not a position. A position is three numbers, as in 10,64,-5.");
+                return null;
+            }
+            parts = parts.slice(0, 3);
         }
-        else {
-            return [x,y,z].map(parseFloat);
+        var at = [];
+        for (var i = 0; i < 3; i++) {
+            var n = this.number(parts[i]);
+            if (n === null) return null;
+            at.push(n);
         }
+        return at;
     }
 
     // Work out one or more [x,y,z] and hand them to `action` as numbers.
@@ -1415,17 +1466,17 @@ class FruitJuice {
         var relative = parts.some(function(t) {
             return t.some(function(v) { return v.charAt(0) === "~"; });
         });
-        if (!relative) {
-            return action.apply(this, parts.map(function(t) { return t.map(parseFloat); }));
-        }
+        // The numbers are looked at first, so that a wrong one is told before
+        // anything is asked.
+        var numbers = parts.map(t => t.length < 3 ? this.parseXYZ(t.join(",")) :
+            this.parseXYZ(...t.map(function(v) { return v.charAt(0) === "~" ? v.slice(1) : v; })));
+        if (numbers.indexOf(null) >= 0) return;
+        if (!relative) return action.apply(this, numbers);
         return this.getPosition().then(pos => {
             // No position means no player, which has been reported already.
             if (pos.some(isNaN)) return;
-            return action.apply(this, parts.map(function(t) {
-                return t.map(function(v, i) {
-                    if (v.charAt(0) !== "~") return parseFloat(v);
-                    return pos[i] + (v.length > 1 ? parseFloat(v.slice(1)) : 0);
-                });
+            return action.apply(this, numbers.map(function(t, j) {
+                return t.map(function(n, i) { return parts[j][i].charAt(0) === "~" ? pos[i] + n : n; });
             }).concat([pos]));
         });
     }
@@ -1501,8 +1552,9 @@ class FruitJuice {
         if (this._warned === undefined) this._warned = {};
         console.warn("FruitJuice: " + msg);
         if (!this._warned[about]) {
-            this._warned[about] = true;
+            this._warned[about] = Date.now();
             window.alert(msg);
+            this._warned[about] = Date.now();       // it may have been open a while
         }
     };
 
@@ -1511,15 +1563,20 @@ class FruitJuice {
     resolveBlock(v) {
         if (v === null || v === undefined) return v;
         var s = String(v).trim();
+        var name = this.blockCalled(s);
+        if (!this.canPlace(name)) {
+            this.blockProblem(name === s && /^\d+$/.test(s) ? "There is no block number " + s + "." :
+                "This server has no block called '" + s + "'.");
+        }
+        return name;
+    };
+
+    blockCalled(s) {
 
         var n = parseInt(s, 10);
         if (!isNaN(n) && String(n) === s) {
             var byNum = FRUITJUICE_BLOCKS[n];
-            if (byNum === undefined) {
-                this.blockProblem("There is no block number " + n + ".");
-                return s;
-            }
-            return byNum;
+            return byNum === undefined ? s : byNum;
         }
 
         // a menu label carries its number in trailing parentheses
@@ -1533,12 +1590,26 @@ class FruitJuice {
             }
         }
 
-        var name = s.toUpperCase().split(" ").join("_");
-        if (this.serverBlocks && this.serverBlocks.length &&
-            this.serverBlocks.indexOf(name) < 0) {
-            this.blockProblem("This server has no block called '" + s + "'.");
+        // OAK_STAIRS[half=top]: only the name is in capitals.
+        var states = s.indexOf("[");
+        return (states < 0 ? s : s.slice(0, states)).trim().toUpperCase().split(" ").join("_") +
+                   (states < 0 ? "" : s.slice(states).toLowerCase());
+    };
+
+    // False only when the server's own list says there is no such block.
+    canPlace(name) {
+        if (/^\d+$/.test(name)) return false;        // a number that is not in the list
+        return !(this.serverBlocks && this.serverBlocks.length) ||
+            this.serverBlocks.indexOf(String(name).split("[")[0]) >= 0;
+    };
+
+    // Nothing is built above or below the world, and the server does not say so.
+    checkHeight(low, high) {
+        if (high < -64 || low > 319) {
+            this.blockProblem("That is outside the world, so nothing may have been built there. " +
+                "Most worlds go from y = -64 to y = 319, and this was at y = " + (high < -64 ? high : low) + ".",
+                "height");
         }
-        return name;
     };
     blockByName({name}){
 	return this.resolveBlock(name);
@@ -1561,13 +1632,37 @@ class FruitJuice {
         // connected yet, or if connecting failed. In scratch that surfaced as
         // the block quietly doing nothing.
         if (!this.isConnected()) {
-            this.blockProblem("Not connected to minecraft. Use the connect " +
-                              "block before any other minecraft block.");
+            this.notConnected();
             return;
         }
 
+        // A line is a command, so a line break inside one would end it early.
         var enc = new TextEncoder(); // always utf-8
-        this.socket.send(enc.encode(msg+"\n"));
+        this.socket.send(enc.encode(String(msg).replace(/[\r\n]+/g, " ")+"\n"));
+    };
+
+    notConnected() {
+        this.blockProblem(this.lost ?
+            "The connection to Minecraft was lost. Use the connect block to connect again." :
+            "Not connected to minecraft. Use the connect block before any other minecraft block.");
+    };
+
+    // Is this failure about something sent before the question that is waiting?
+    //
+    // Most commands that change something answer only when they fail. That
+    // failure is not the answer to whatever was asked next: taking it for one
+    // hands every later question the reply before its own. Most name their
+    // command. These are the ones that do not.
+    isStray(line) {
+        if (line.indexOf("Fail,") !== 0) return false;
+        if (this.pending.length === 0) return true;
+        var asked = this.pending[0].sent;
+        var named = /^Fail,((?:world|player|entity|chat|events)\.[\w.]+)(?::| is not)/.exec(line);
+        if (named) return asked.indexOf(named[1] + "(") !== 0;
+        if (/^Fail,(that fill is|No room above|explosion power)/.test(line)) return true;
+        if (/^Fail,(There are no players in|\S+ is not on the server)/.test(line))
+            return !/^(player\.|world\.getPlayerId)/.test(asked);
+        return false;
     };
 
     // How long to wait for a reply before giving up on it.
@@ -1617,15 +1712,7 @@ class FruitJuice {
             while ((nl = rjm.rxBuffer.indexOf("\n")) >= 0) {
                 var line = rjm.rxBuffer.slice(0, nl);
                 rjm.rxBuffer = rjm.rxBuffer.slice(nl + 1);
-                // Most commands that change something answer only when they
-                // fail. That failure is not the answer to whatever was asked
-                // next: taking it for one hands every later question the reply
-                // before its own. The failure names its command, so it can be
-                // told apart. (Not all do; those still go to the next waiter.)
-                var failed = /^Fail,((?:world|player|entity|chat|events)\.[\w.]+)(?::| is not)/.exec(line);
-                // With no question waiting, it can only be one of those.
-                if (failed && (rjm.pending.length === 0 ||
-                    rjm.pending[0].sent.indexOf(failed[1] + "(") !== 0)) {
+                if (rjm.isStray(line)) {
                     // A wall that fails says so for every block of it, each
                     // with its own coordinates. That is one problem.
                     rjm.blockProblem("Minecraft could not do that. " + line.slice(5),
@@ -1667,8 +1754,14 @@ class FruitJuice {
             }
         };
 
-        socket.onerror = function(err) { rjm.failPending(err); };
+        // Closing takes a while, so an old socket may finish only after a new one
+        // has taken its place. What it says then is not about the new one.
+        socket.onerror = function(err) { if (rjm.socket === socket) rjm.failPending(err); };
         socket.onclose = function() {
+            if (rjm.socket !== socket) return;
+            rjm.lost = true;
+            // A program is waiting. With none, the next block to run will say it.
+            if (rjm.pending && rjm.pending.some(function(w) { return !w.timedOut; })) rjm.notConnected();
             // The buffer and the epoch are retired HERE and not in
             // failPending, which onerror also calls. An error can be reported
             // on a socket that stays open and keeps working; retiring the
@@ -1698,8 +1791,7 @@ class FruitJuice {
         var quiet = !!(options && options.quiet);
         return new Promise(function(resolve, reject) {
             if (!rjm.isConnected()) {
-                rjm.blockProblem("Not connected to minecraft. Use the connect " +
-                                 "block before any other minecraft block.");
+                rjm.notConnected();
                 reject(new Error("not connected"));
                 return;
             }
@@ -1713,7 +1805,7 @@ class FruitJuice {
                 rjm.blockProblem("Minecraft did not answer " + msg + " within " +
                                  (FruitJuice.REPLY_TIMEOUT_MS / 1000) + "s. The " +
                                  "server may be busy, or the connection may have " +
-                                 "been lost.");
+                                 "been lost.", "timeout " + msg.split("(")[0]);
                 reject(new Error("timed out waiting for " + msg));
             }, FruitJuice.REPLY_TIMEOUT_MS);
 
@@ -1762,6 +1854,8 @@ class FruitJuice {
     drawBlock(x,y,z,b0,dir) {
 
 	var b = this.resolveBlock(b0);
+	if (!this.canPlace(b)) return;              // said already
+	this.checkHeight(y, y);
 
 	// The wire format takes an optional facing after the block name, and the
 	// batched path below rebuilds the very same call, so appending it here
@@ -1785,6 +1879,8 @@ class FruitJuice {
     };
     
     turnTurtle({dir,n}) {
+        n = this.number(n);
+        if (n === null) return;
         if (dir=="right" || dir=="yaw") {
             this.turtle.matrix = this.turtle.mmMultiply(this.turtle.matrix, this.turtle.yawMatrix(n));    
         }
@@ -1797,14 +1893,20 @@ class FruitJuice {
     };
     
     leftTurtle({n}) {
+        n = this.number(n);
+        if (n === null) return;
         this.turtle.matrix = this.turtle.mmMultiply(this.turtle.matrix, this.turtle.yawMatrix(-n));    
     }
     
     rightTurtle({n}) {
+        n = this.number(n);
+        if (n === null) return;
         this.turtle.matrix = this.turtle.mmMultiply(this.turtle.matrix, this.turtle.yawMatrix(n));
     }
     
     resetTurtleAngle({n}) {
+        n = this.number(n);
+        if (n === null) return;
         this.turtle.matrix = this.turtle.yawMatrix(n);
     };
     
@@ -1821,10 +1923,12 @@ class FruitJuice {
     }
     
     setTurtlePosition({x,y,z}) {
-        this.turtle.pos = this.parseXYZ(x,y,z);
+        this.turtle.pos = this.parseXYZ(x,y,z) || this.turtle.pos;
     }
     
     turtleThickness({n}) {
+        n = this.number(n);
+        if (n === null) return;
         if (n==0) {
             this.turtle.nib = [];
         }
@@ -1859,6 +1963,9 @@ class FruitJuice {
         if (this.turtleHistory.length > 0) {
             this.turtle = this.turtleHistory.pop();
         }
+        else {
+            this.blockProblem("There is no saved turtle to go back to. Use the turtle save block first, once for each turtle restore.");
+        }
     }
 
     drawPoint(x0,y0,z0) {
@@ -1881,6 +1988,8 @@ class FruitJuice {
     };
 
     moveTurtle({dir,n}) {
+        n = this.number(n);
+        if (n === null) return;
         n *= dir;
         var newX = this.turtle.pos[0] + this.turtle.matrix[0][2] * n;
         var newY = this.turtle.pos[1] + this.turtle.matrix[1][2] * n;
@@ -1898,6 +2007,16 @@ class FruitJuice {
             });
     };
 
+    // The same for a reporter: "" when there is no player to ask about.
+    positionOf(answer) {
+        return this.getPosition().then(pos => pos.some(isNaN) ? "" : answer(pos));
+    };
+
+    // And for a question: "" when the answer was a failure, which has been shown.
+    ask(msg) {
+        return this.sendAndReceive(msg).then(reply => reply.indexOf("Fail,") === 0 ? "" : reply);
+    };
+
     getPlayerIds() {
 	return this.sendAndReceive("world.getPlayerIds()")
 	    .then(players => {
@@ -1906,35 +2025,36 @@ class FruitJuice {
     };
 
     spawnEntity({entity,x,y,z}) {
-        var [x,y,z] = this.parseXYZ(x,y,z);
-        return this.sendAndReceive("world.spawnEntity("+x+","+y+","+z+","+entity+")"); 
+        var at = this.parseXYZ(x,y,z);
+        if (at === null) return "";
+        return this.ask("world.spawnEntity("+at+","+entity+")"); 
     };
 
     movePlayer({dx,dy,dz}) {
-        var [x,y,z] = this.parseXYZ(dx,dy,dz);
-        return this.getPosition().then(pos => this.setPlayerPos({x:pos[0]+x,y:pos[1]+y,z:pos[2]+z}));
+        var by = this.parseXYZ(dx,dy,dz);
+        if (by === null) return;
+        return this.positionOf(pos => this.setPlayerPos({x:pos[0]+by[0],y:pos[1]+by[1],z:pos[2]+by[2]})).then(() => {});
     };
 
     movePlayerTop() {
-        return this.getPosition().then(pos => 
-            this.sendAndReceive("world.getHeight("+Math.floor(pos[0])+","+Math.floor(pos[2])+")").then(
+        return this.positionOf(pos =>
+            this.ask("world.getHeight("+Math.floor(pos[0])+","+Math.floor(pos[2])+")").then(height => {
+                if (height === "" || isNaN(height)) return;
                 // +1: getHeight is getHighestBlockYAt, the y of the highest
                 // block that is not air. Standing at that y is standing IN
                 // it. On top of it is one higher.
-                height => this.setPlayerPos({x:pos[0],
-                                             y:Number(height)+1,
-                                             z:pos[2]})));
+                this.setPlayerPos({x:pos[0], y:Number(height)+1, z:pos[2]});
+            })).then(() => {});
     };
 
     getRotation() {
-        return this.sendAndReceive("player.getRotation()")
-            .then(r => {
-                return parseFloat(r);
-            });
+        return this.getNumber("player.getRotation()");
     };
     
     getBlock({x,y,z}) {
-        var pos = ""+this.parseXYZ(x,y,z).map(Math.floor);
+        var at = this.parseXYZ(x,y,z);
+        if (at === null) return "";
+        var pos = ""+at.map(Math.floor);
         if (this.savedBlocks != null) {
             if (this.savedBlocks.has(pos)) {
                 var b = this.savedBlocks.get(pos);
@@ -1945,7 +2065,7 @@ class FruitJuice {
             }
         }
 //        return this.sendAndReceive("world.getBlockWithData("+pos+")")
-        return this.sendAndReceive("world.getBlock("+pos+")")
+        return this.ask("world.getBlock("+pos+")")
             .then(b => {
                 return b.trim();
             });
@@ -1953,12 +2073,14 @@ class FruitJuice {
 
     onBlock({b}) {
 //        return this.getPosition().then( pos => this.sendAndReceive("world.getBlockWithData("+Math.floor(pos[0])+","+Math.floor(pos[1]-1)+","+Math.floor(pos[2])+")")
-        return this.getPosition().then( pos => this.sendAndReceive("world.getBlock("+Math.floor(pos[0])+","+Math.floor(pos[1]-1)+","+Math.floor(pos[2])+")")
-                    .then( block => block == this.resolveBlock(b) ) );
+        return this.positionOf( pos => this.sendAndReceive("world.getBlock("+Math.floor(pos[0])+","+Math.floor(pos[1]-1)+","+Math.floor(pos[2])+")")
+                    .then( block => block == this.resolveBlock(b) ) ).then(Boolean);
     }
 
     haveBlock({b,x,y,z}) {
-        var [x,y,z] = this.parseXYZ(x,y,z).map(Math.floor);
+        var at = this.parseXYZ(x,y,z);
+        if (at === null) return false;
+        var [x,y,z] = at.map(Math.floor);
 //        return this.sendAndReceive("world.getBlockWithData("+x+","+y+","+z+")")
         return this.sendAndReceive("world.getBlock("+x+","+y+","+z+")")
             .then(block => {
@@ -1971,8 +2093,7 @@ class FruitJuice {
     };
     
     getPlayerVector({mode}) {
-        return this.getPosition()
-            .then(pos => mode != 0 ? ""+pos[0]+","+pos[1]+","+pos[2] : ""+Math.floor(pos[0])+","+Math.floor(pos[1])+","+Math.floor(pos[2]));
+        return this.positionOf(pos => mode != 0 ? ""+pos[0]+","+pos[1]+","+pos[2] : ""+Math.floor(pos[0])+","+Math.floor(pos[1])+","+Math.floor(pos[2]));
     };
     
     makeVector({x,y,z}) {
@@ -1985,7 +2106,9 @@ class FruitJuice {
         var rjm = this;
         return this.sendAndReceive("events.block.hits()")
             .then(result => {
-                if (result.indexOf(",") < 0) 
+                // The failure has a comma in it, and used to come out as a hit
+                // at NaN,NaN.
+                if (result.indexOf("Fail,") === 0 || result.indexOf(",") < 0) 
                     return "";
                 
                 else {
@@ -2044,7 +2167,7 @@ class FruitJuice {
     };
 
     extractFromVector({vector,coordinate}) {
-        var v = vector.split(",");
+        var v = String(vector).split(",");
         if (v.length <= coordinate) {
             return 0.;
         }
@@ -2054,18 +2177,15 @@ class FruitJuice {
     };
 
     getPlayerX({mode}) {
-        return this.getPosition()
-            .then(pos => mode != 0 ? pos[0] : Math.floor(pos[0]));
+        return this.positionOf(pos => mode != 0 ? pos[0] : Math.floor(pos[0]));
     };
 
     getPlayerY({mode}) {
-        return this.getPosition()
-            .then(pos => mode != 0 ? pos[1] : Math.floor(pos[1]));
+        return this.positionOf(pos => mode != 0 ? pos[1] : Math.floor(pos[1]));
     };
 
     getPlayerZ({mode}) {
-        return this.getPosition()
-            .then(pos => mode != 0 ? pos[2] : Math.floor(pos[2]));
+        return this.positionOf(pos => mode != 0 ? pos[2] : Math.floor(pos[2]));
     };
 
     getTurtleX({mode}) {
@@ -2130,6 +2250,7 @@ class FruitJuice {
         return new Promise(function(resolve, reject) {
             if (rjm.socket != null)
                 rjm.socket.close();
+            rjm.failPending(new Error("connecting again"));
 
             rjm.clear();
 
@@ -2190,6 +2311,7 @@ class FruitJuice {
                                  "encryption. Anyone on the network can read and " +
                                  "change what this page sends to minecraft.");
                 }
+                rjm.lost = false;
                 rjm.attachSocketHandlers(socket);
                 resolve();
             };
@@ -2291,6 +2413,14 @@ class FruitJuice {
         });
     };
     connect_p({ip,port}){
+        // Tablet keyboards put a space after a word, and it does not show.
+        ip = String(ip).trim();
+        port = String(port).trim();
+        if (ip === "" || /[\s\/]|^[^\[]*:/.test(ip) || !/^\d+$/.test(port)) {
+            this.blockProblem("'" + ip + "' port '" + port + "' is not a server. The first is only its name, " +
+                "as in my.server.org, and the port is a number, which is usually " + DEFAULT_PORT + ".");
+            return Promise.reject(new Error("not an address"));
+        }
         this.ip = ip;
         this.port = port;
 
@@ -2304,12 +2434,20 @@ class FruitJuice {
         // Secure first, then insecure. This replaces having two builds of the
         // extension and two URLs in the setup guide.
         return this.openSocket_p(["wss://"+ip+":"+port, "ws://"+ip+":"+port])
-            .then(result => rjm.getPosition().then( result => {
-                rjm.turtle.pos = result;
-            })).then (result => rjm.getRotation().then( result => {
-                rjm.playerRot = result;
-                rjm.turtle.matrix = rjm.turtle.yawMatrix(Math.floor(0.5+result/90)*90);
-            })).then(result => rjm.refreshBlockTypes()).then(remember);
+            .then(() => rjm.sendAndReceive("player.getPos()", {quiet: true})).then(reply => {
+                var pos = reply.split(",").map(parseFloat);
+                if (pos.length !== 3 || pos.some(isNaN)) {
+                    // Building does not need a player, so this is still connected.
+                    rjm.blockProblem("Connected, but nobody is in the game yet. The turtle starts where the " +
+                        "player is, so join the game and then connect again.");
+                    return;
+                }
+                rjm.turtle.pos = pos;
+                return rjm.getRotation().then(turned => {
+                    rjm.playerRot = turned;
+                    rjm.turtle.matrix = rjm.turtle.yawMatrix(Math.floor(0.5+turned/90)*90);
+                });
+            }).then(result => rjm.refreshBlockTypes()).then(remember);
     };
     
     // Connect to whatever was remembered, or to localhost if nothing has
@@ -2321,7 +2459,9 @@ class FruitJuice {
     };
     
     rememberServer({ip,port}) {
-        rememberServer(ip, port);
+        if (!rememberServer(String(ip).trim(), String(port).trim())) {
+            this.blockProblem("This browser would not remember the address. It may be a private window.");
+        }
     };
     
     myServer() {
@@ -2436,13 +2576,14 @@ class FruitJuice {
     };
     
     setBlock({x,y,z,b,dir}) {
-      var [x,y,z] = this.parseXYZ(x,y,z).map(Math.floor);
-      this.drawBlock(x,y,z,b,dir);
+      var at = this.parseXYZ(x,y,z);
+      if (at === null) return;
+      this.drawBlock(...at.map(Math.floor),b,dir);
     };
 
     setPlayerPos({x,y,z}) {
-      var [x,y,z] = this.parseXYZ(x,y,z);
-      this.send("player.setPos("+x+","+y+","+z+")");
+      var at = this.parseXYZ(x,y,z);
+      if (at !== null) this.send("player.setPos("+at+")");
     };
 
     // ---- things the server has always understood and the extension did not --
@@ -2462,6 +2603,8 @@ class FruitJuice {
 
     fillBox([ax,ay,az], [bx,by,bz], b) {
         var block = this.resolveBlock(b);
+        if (!this.canPlace(block)) return;          // said already
+        this.checkHeight(Math.min(ay,by), Math.max(ay,by));
 
         // Anything deferred inside the box would be written afterwards and
         // would punch holes in the fill, so those are dropped: the fill is
@@ -2498,6 +2641,8 @@ class FruitJuice {
     };
 
     explode({x,y,z,power}) {
+        power = this.number(power);
+        if (power === null) return;
         return this.withCoords([[x,y,z]], at =>
             this.send("world.createExplosion("+at.map(Math.floor)+","+power+")"));
     };
@@ -2517,18 +2662,22 @@ class FruitJuice {
                 var along = [to[0]-pos[0], to[1]-pos[1], to[2]-pos[2]];
                 // Towards where they already are is no direction at all, and the
                 // server turns it into staring at the ground.
-                if (along.every(function(d) { return d === 0; })) return;
+                if (along.every(function(d) { return d === 0; })) {
+                    this.blockProblem("The player is already there, so there is no direction to point. " +
+                        "Point towards another place. ~5 is five blocks from the player.");
+                    return;
+                }
                 this.send("player.setDirection("+along+")");
             }));
     };
 
     worldList() {
-        return this.sendAndReceive("world.getWorlds()")
+        return this.ask("world.getWorlds()")
             .then(names => names.split("|").join(", "));
     };
 
     currentWorld() {
-        return this.sendAndReceive("world.getCurrentWorld()");
+        return this.ask("world.getCurrentWorld()");
     };
 
     switchWorld({name}) {
@@ -2538,8 +2687,10 @@ class FruitJuice {
     // Power 1 is about 20 blocks a second. Held to 10, because a mistyped 1000
     // would send the player past the edge of the loaded world.
     launchPlayer({way,power}) {
-        var p = Math.max(-10, Math.min(10, parseFloat(power)));
-        if (isNaN(p)) return;
+        power = this.number(power);
+        if (power === null) return;
+        var p = Math.max(-10, Math.min(10, power));
+        if (p !== power) this.blockProblem("Launching goes up to power 10, so " + power + " was too much and " + p + " was used.", "launch");
         way = String(way).trim().toLowerCase();
         if (way !== "forward" && way !== "back") {
             this.send("player.addForce(0,"+p+",0)");
@@ -2646,15 +2797,19 @@ class FruitJuice {
     };
 
     setHealth({v}) {
-        this.send("player.setHealth("+v+")");
+        v = this.number(v);
+        if (v !== null) this.send("player.setHealth("+v+")");
     };
 
     setFood({v}) {
-        this.send("player.setFoodLevel("+v+")");
+        v = this.number(v);
+        if (v !== null) this.send("player.setFoodLevel("+Math.round(v)+")");
     };
 
     showTitle({title,sub,stay}) {
-        this.send("player.sendTitle("+this.encodeLine(title)+","+this.encodeLine(sub)+",10,"+stay+",10)");
+        stay = this.number(stay);
+        if (stay === null) return;
+        this.send("player.sendTitle("+this.encodeLine(title)+","+this.encodeLine(sub)+",10,"+Math.round(stay)+",10)");
     };
 
     setPlayer({playerName}) {
