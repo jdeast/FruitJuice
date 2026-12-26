@@ -1490,13 +1490,18 @@ class FruitJuice {
     };
 
     // Complain once per distinct problem: these run inside loops.
-    blockProblem(msg) {
+    // `about` is what makes it the same problem as before; the message, unless
+    // that has something in it that is different every time.
+    blockProblem(msg, about) {
         // How Java says a name was misspelled.
         msg = String(msg).replace(/No enum constant [\w.]+\.(\w+)/, "there is nothing called $1");
+        msg = msg.replace(/([\w.]+) is not supported in Bedrock\./,
+            "This block needs a FruitJuice server. It does not work in a Bedrock world. ($1)");
+        about = about || msg;
         if (this._warned === undefined) this._warned = {};
         console.warn("FruitJuice: " + msg);
-        if (!this._warned[msg]) {
-            this._warned[msg] = true;
+        if (!this._warned[about]) {
+            this._warned[about] = true;
             window.alert(msg);
         }
     };
@@ -1618,9 +1623,13 @@ class FruitJuice {
                 // before its own. The failure names its command, so it can be
                 // told apart. (Not all do; those still go to the next waiter.)
                 var failed = /^Fail,((?:world|player|entity|chat|events)\.[\w.]+)(?::| is not)/.exec(line);
-                if (failed && rjm.pending.length > 0 &&
-                    rjm.pending[0].sent.indexOf(failed[1] + "(") !== 0) {
-                    rjm.blockProblem("Minecraft could not do that. " + line.slice(5));
+                // With no question waiting, it can only be one of those.
+                if (failed && (rjm.pending.length === 0 ||
+                    rjm.pending[0].sent.indexOf(failed[1] + "(") !== 0)) {
+                    // A wall that fails says so for every block of it, each
+                    // with its own coordinates. That is one problem.
+                    rjm.blockProblem("Minecraft could not do that. " + line.slice(5),
+                        line.replace(/-?\d+(\.\d+)?/g, "#"));
                     continue;
                 }
                 var waiter = rjm.pending.shift();
