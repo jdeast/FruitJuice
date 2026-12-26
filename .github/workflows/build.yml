@@ -153,6 +153,10 @@ jobs:
       - name: Selecting a player
         run: node test/scratch/select_player.test.js
 
+      # Every way found so far for a block to do nothing without a word.
+      - name: No silent failures
+        run: node test/scratch/silent.test.js
+
       # The examples use half the palette. This is everything a project saved on
       # somebody's own computer could be relying on.
       - name: Saved projects keep working
