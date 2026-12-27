@@ -162,6 +162,9 @@ jobs:
       - name: Saved projects keep working
         run: node test/scratch/saved_projects.test.js
 
+      - name: Blocks that need a server are in their own category
+        run: node test/scratch/server_category.test.js
+
       # An .sb3 is an opaque zip. Remove a block from the extension and eight
       # example projects silently stop loading; the child just gets an editor
       # full of grey blocks and no error anywhere.

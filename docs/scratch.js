@@ -636,13 +636,6 @@ class FruitJuice {
                     }
             },
             {
-                    "opcode": "getHit",
-                    "blockType": "reporter",
-                    "text": "sword hit vector position",
-                    "arguments": {
-                    }
-            },
-            {
                     "opcode": "setPlayerPos",
                     "blockType": "command",
                     "text": "move player to ([x],[y],[z])",
@@ -688,15 +681,6 @@ class FruitJuice {
                     }
             },
             {
-                    "opcode": "launchPlayer",
-                    "blockType": "command",
-                    "text": "launch player [way] with power [power]",
-                    "arguments": {
-                        "way": {"type": "string", "menu": "launchMenu", "defaultValue": "up"},
-                        "power": {"type": "number", "defaultValue": 1},
-                    }
-            },
-            {
                     "opcode": "pointPlayer",
                     "blockType": "command",
                     "text": "point player towards (x [x] y [y] z [z])",
@@ -705,18 +689,6 @@ class FruitJuice {
                         "y": {"type": "string", "defaultValue": "~"},
                         "z": {"type": "string", "defaultValue": "~"},
                     }
-            },
-            {
-                    "opcode": "getHealth",
-                    "blockType": "reporter",
-                    "text": "player health",
-                    "arguments": {}
-            },
-            {
-                    "opcode": "getFood",
-                    "blockType": "reporter",
-                    "text": "player food",
-                    "arguments": {}
             },
             {
                     "opcode": "setHealth",
@@ -874,34 +846,6 @@ class FruitJuice {
                     }
             },
             {
-                    "opcode": "sign",
-                    "blockType": "command",
-                    "text": "sign at (x [x] y [y] z [z]) facing [dir] saying [l1] [l2] [l3] [l4]",
-                    "arguments": {
-                        "x": {"type": "string", "defaultValue": "~"},
-                        "y": {"type": "string", "defaultValue": "~"},
-                        "z": {"type": "string", "defaultValue": "~"},
-                        "dir": {"type": "string", "menu": "signMenu", "defaultValue": "NORTH"},
-                        "l1": {"type": "string", "defaultValue": "made in"},
-                        "l2": {"type": "string", "defaultValue": "Scratch"},
-                        "l3": {"type": "string", "defaultValue": " "},
-                        "l4": {"type": "string", "defaultValue": " "},
-                    }
-            },
-            {
-                    "opcode": "explode",
-                    "blockType": "command",
-                    "text": "explosion at (x [x] y [y] z [z]) power [power]",
-                    // Not "~": that is the player. A power 3 blast reaches 6
-                    // blocks, and this corner is 7 away.
-                    "arguments": {
-                        "x": {"type": "string", "defaultValue": "~5"},
-                        "y": {"type": "string", "defaultValue": "~"},
-                        "z": {"type": "string", "defaultValue": "~5"},
-                        "power": {"type": "number", "defaultValue": 3},
-                    }
-            },
-            {
                     "opcode": "spawnEntity",
                     "blockType": "command",
                     "text": "spawn [entity] at ([x],[y],[z])",
@@ -926,14 +870,6 @@ class FruitJuice {
                     }
             },
             {
-                    "opcode": "removeEntity",
-                    "blockType": "command",
-                    "text": "remove entity [id]",
-                    "arguments": {
-                        "id": {"type": "string", "defaultValue": "0"},
-                    }
-            },
-            {
                     "opcode": "suspend",
                     "blockType": "command",
                     "text": "suspend drawing",
@@ -945,33 +881,6 @@ class FruitJuice {
                     "blockType": "command",
                     "text": "resume drawing",
                     "arguments": {
-                    }
-            },
-            "---",
-            // ---- chests
-            {
-                    "opcode": "putItem",
-                    "blockType": "command",
-                    "text": "put [n] [item] in chest at (x [x] y [y] z [z])",
-                    "arguments": {
-                        "n": {"type": "number", "defaultValue": 1},
-                        "item": {"type": "string", "defaultValue": "diamond"},
-                        "x": {"type": "string", "defaultValue": "~1"},
-                        "y": {"type": "string", "defaultValue": "~"},
-                        "z": {"type": "string", "defaultValue": "~"},
-                    }
-            },
-            {
-                    "opcode": "putBook",
-                    "blockType": "command",
-                    "text": "put book titled [title] by [author] saying [words] in chest at (x [x] y [y] z [z])",
-                    "arguments": {
-                        "title": {"type": "string", "defaultValue": "My Story"},
-                        "author": {"type": "string", "defaultValue": "me"},
-                        "words": {"type": "string", "defaultValue": "Once upon a time..."},
-                        "x": {"type": "string", "defaultValue": "~1"},
-                        "y": {"type": "string", "defaultValue": "~"},
-                        "z": {"type": "string", "defaultValue": "~"},
                     }
             },
             "---",
@@ -1218,21 +1127,125 @@ class FruitJuice {
                     }
             },
             "---",
-            // ---- worlds
+            // ---- only with a FruitJuice server
+            //
+            // Not in a Bedrock world. serverCategory() below shows these in a category of
+            // their own, with a gap where "server" changes.
+            {
+                    "opcode": "getHit",
+                    "server": "player",
+                    "blockType": "reporter",
+                    "text": "sword hit vector position",
+                    "arguments": {
+                    }
+            },
+            {
+                    "opcode": "launchPlayer",
+                    "server": "player",
+                    "blockType": "command",
+                    "text": "launch player [way] with power [power]",
+                    "arguments": {
+                        "way": {"type": "string", "menu": "launchMenu", "defaultValue": "up"},
+                        "power": {"type": "number", "defaultValue": 1},
+                    }
+            },
+            {
+                    "opcode": "getHealth",
+                    "server": "player",
+                    "blockType": "reporter",
+                    "text": "player health",
+                    "arguments": {}
+            },
+            {
+                    "opcode": "getFood",
+                    "server": "player",
+                    "blockType": "reporter",
+                    "text": "player food",
+                    "arguments": {}
+            },
+            {
+                    "opcode": "sign",
+                    "server": "building",
+                    "blockType": "command",
+                    "text": "sign at (x [x] y [y] z [z]) facing [dir] saying [l1] [l2] [l3] [l4]",
+                    "arguments": {
+                        "x": {"type": "string", "defaultValue": "~"},
+                        "y": {"type": "string", "defaultValue": "~"},
+                        "z": {"type": "string", "defaultValue": "~"},
+                        "dir": {"type": "string", "menu": "signMenu", "defaultValue": "NORTH"},
+                        "l1": {"type": "string", "defaultValue": "made in"},
+                        "l2": {"type": "string", "defaultValue": "Scratch"},
+                        "l3": {"type": "string", "defaultValue": " "},
+                        "l4": {"type": "string", "defaultValue": " "},
+                    }
+            },
+            {
+                    "opcode": "explode",
+                    "server": "building",
+                    "blockType": "command",
+                    "text": "explosion at (x [x] y [y] z [z]) power [power]",
+                    // Not "~": that is the player. A power 3 blast reaches 6
+                    // blocks, and this corner is 7 away.
+                    "arguments": {
+                        "x": {"type": "string", "defaultValue": "~5"},
+                        "y": {"type": "string", "defaultValue": "~"},
+                        "z": {"type": "string", "defaultValue": "~5"},
+                        "power": {"type": "number", "defaultValue": 3},
+                    }
+            },
+            {
+                    "opcode": "removeEntity",
+                    "server": "building",
+                    "blockType": "command",
+                    "text": "remove entity [id]",
+                    "arguments": {
+                        "id": {"type": "string", "defaultValue": "0"},
+                    }
+            },
+            {
+                    "opcode": "putItem",
+                    "server": "chests",
+                    "blockType": "command",
+                    "text": "put [n] [item] in chest at (x [x] y [y] z [z])",
+                    "arguments": {
+                        "n": {"type": "number", "defaultValue": 1},
+                        "item": {"type": "string", "defaultValue": "diamond"},
+                        "x": {"type": "string", "defaultValue": "~1"},
+                        "y": {"type": "string", "defaultValue": "~"},
+                        "z": {"type": "string", "defaultValue": "~"},
+                    }
+            },
+            {
+                    "opcode": "putBook",
+                    "server": "chests",
+                    "blockType": "command",
+                    "text": "put book titled [title] by [author] saying [words] in chest at (x [x] y [y] z [z])",
+                    "arguments": {
+                        "title": {"type": "string", "defaultValue": "My Story"},
+                        "author": {"type": "string", "defaultValue": "me"},
+                        "words": {"type": "string", "defaultValue": "Once upon a time..."},
+                        "x": {"type": "string", "defaultValue": "~1"},
+                        "y": {"type": "string", "defaultValue": "~"},
+                        "z": {"type": "string", "defaultValue": "~"},
+                    }
+            },
             {
                     "opcode": "worldList",
+                    "server": "worlds",
                     "blockType": "reporter",
                     "text": "list of worlds",
                     "arguments": {}
             },
             {
                     "opcode": "currentWorld",
+                    "server": "worlds",
                     "blockType": "reporter",
                     "text": "current world",
                     "arguments": {}
             },
             {
                     "opcode": "switchWorld",
+                    "server": "worlds",
                     "blockType": "command",
                     "text": "switch to world [name]",
                     "arguments": {
@@ -1252,32 +1265,19 @@ class FruitJuice {
             // spawnEntity block used to be for.
             entityMenu: { acceptReporters: true, items:
 	    [
-		{text:"Item",value:1},
-		{text:"XPOrb",value:2},
-                {text:"AreaEffectCloud",value:3},
-		{text:"ElderGuardian",value:4},
-		{text:"WitherSkeleton",value:5},
-		{text:"Stray",value:6},
-		{text:"Egg",value:7},
+                {text:"XPOrb",value:2},
+                {text:"ElderGuardian",value:4},
+                {text:"WitherSkeleton",value:5},
+                {text:"Stray",value:6},
+                {text:"Egg",value:7},
                 {text:"LeashKnot",value:8},
-                {text:"Painting",value:9},
                 {text:"Arrow",value:10},
                 {text:"Snowball",value:11},
-                {text:"Fireball",value:12},
-                {text:"SmallFireball",value:13},
-                {text:"ThrownEnderpearl",value:14},
-                {text:"EyeOfEnderSignal",value:15},
                 {text:"ThrownPotion",value:16},
                 {text:"ThrownExpBottle",value:17},
-                {text:"ItemFrame",value:18},
-                {text:"WitherSkull",value:19},
                 {text:"PrimedTnt",value:20},
-                {text:"FallingSand",value:21},
                 {text:"FireworksRocketEntity",value:22},
                 {text:"Husk",value:23},
-                {text:"SpectralArrow",value:24},
-                {text:"ShulkerBullet",value:25},
-                {text:"DragonFireball",value:26},
                 {text:"ZombieVillager",value:27},
                 {text:"SkeletonHorse",value:28},
                 {text:"ZombieHorse",value:29},
@@ -1288,19 +1288,15 @@ class FruitJuice {
                 {text:"EvocationIllager",value:34},
                 {text:"Vex",value:35},
                 {text:"VindicationIllager",value:36},
-                {text:"IllusionIllager",value:37},
                 {text:"MinecartCommandBlock",value:40},
                 {text:"Boat",value:41},
                 {text:"MinecartRideable",value:42},
                 {text:"MinecartChest",value:43},
-                {text:"MinecartFurnace",value:44},
                 {text:"MinecartTNT",value:45},
                 {text:"MinecartHopper",value:46},
-                {text:"MinecartSpawner",value:47},
                 {text:"Creeper",value:50},
                 {text:"Skeleton",value:51},
                 {text:"Spider",value:52},
-                {text:"Giant",value:53},
                 {text:"Zombie",value:54},
                 {text:"Slime",value:55},
                 {text:"Ghast",value:56},
@@ -1316,7 +1312,7 @@ class FruitJuice {
                 {text:"Witch",value:66},
                 {text:"Endermite",value:67},
                 {text:"Guardian",value:68},
-                {text:"Shulker",value:69},		
+                {text:"Shulker",value:69},
                 {text:"Pig",value:90},
                 {text:"Sheep",value:91},
                 {text:"Cow",value:92},
@@ -1331,11 +1327,30 @@ class FruitJuice {
                 {text:"Rabbit",value:101},
                 {text:"PolarBear",value:102},
                 {text:"Llama",value:103},
-                {text:"LlamaSpit",value:104},
                 {text:"Parrot",value:105},
                 {text:"Villager",value:120},
                 {text:"EnderCrystal",value:200},
-	    ] },
+                // A Bedrock world cannot be told to make these. Saved projects
+                // name them by number, so they have to stay in this list.
+                {text:"Item (FruitJuice only)",value:1},
+                {text:"AreaEffectCloud (FruitJuice only)",value:3},
+                {text:"Painting (FruitJuice only)",value:9},
+                {text:"Fireball (FruitJuice only)",value:12},
+                {text:"SmallFireball (FruitJuice only)",value:13},
+                {text:"ThrownEnderpearl (FruitJuice only)",value:14},
+                {text:"EyeOfEnderSignal (FruitJuice only)",value:15},
+                {text:"ItemFrame (FruitJuice only)",value:18},
+                {text:"WitherSkull (FruitJuice only)",value:19},
+                {text:"FallingSand (FruitJuice only)",value:21},
+                {text:"SpectralArrow (FruitJuice only)",value:24},
+                {text:"ShulkerBullet (FruitJuice only)",value:25},
+                {text:"DragonFireball (FruitJuice only)",value:26},
+                {text:"IllusionIllager (FruitJuice only)",value:37},
+                {text:"MinecartFurnace (FruitJuice only)",value:44},
+                {text:"MinecartSpawner (FruitJuice only)",value:47},
+                {text:"Giant (FruitJuice only)",value:53},
+                {text:"LlamaSpit (FruitJuice only)",value:104},
+            ] },
 	    circuitMenu: { acceptReporters: true,
 		items: [
 		    {text:"Stone",value:"STONE"},
@@ -2842,12 +2857,40 @@ class FruitJuice {
 }
 
 (function() {
+    // Gives the blocks marked "server" a category of their own, so that whoever
+    // plays in a Bedrock world can leave it alone. Scratch allows an extension
+    // one category. A second extension would need opcodes of its own, and lose
+    // these blocks from every saved project; so only the palette is changed.
+    function serverCategory(runtime) {
+        var original = runtime.getBlocksXML;
+        if (!original) return;
+        runtime.getBlocksXML = function() {
+            var mine = (this._blockInfo || []).filter(function(c) { return c.id === "FruitJuice"; })[0];
+            if (!mine) return original.apply(this, arguments);
+            var blocks = mine.blocks.filter(function(b) { return b.info && b.info.server; });
+            blocks.forEach(function(b) { b.info.hideFromPalette = true; });
+            var all = original.apply(this, arguments).slice();
+            var xml = blocks.map(function(b, i) {
+                var gap = i > 0 && b.info.server !== blocks[i - 1].info.server;
+                return (gap ? '<sep gap="36"/>' : "") + b.xml;
+            }).join("");
+            var at = all.map(function(c) { return c.id; }).indexOf("FruitJuice");
+            all.splice(at + 1, 0, {
+                id: "FruitJuiceServer",
+                xml: '<category name="FruitJuice" id="FruitJuiceServer" colour="' + mine.color2 +
+                    '" secondaryColour="' + mine.color3 + '"><label text="Only with a FruitJuice server"/>' + xml + "</category>"
+            });
+            return all;
+        };
+    }
+
     var extensionClass = FruitJuice
     if (typeof window === "undefined" || !window.vm) {
         Scratch.extensions.register(new extensionClass())
     }
     else {
         var extensionInstance = new extensionClass(window.vm.extensionManager.runtime)
+        serverCategory(window.vm.extensionManager.runtime)
         var serviceName = window.vm.extensionManager._registerInternalExtension(extensionInstance)
         window.vm.extensionManager._loadedExtensions.set(extensionInstance.getInfo().id, serviceName)
     }
