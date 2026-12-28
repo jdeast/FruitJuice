@@ -69,6 +69,12 @@ const removed = function (f) { return f.sent.filter(function (m) { return m.inde
     assert.deepStrictEqual(f.problems, []);
     console.log("ok   Bedrock is told what to remove");
 
+    f.sent.length = 0;
+    await f.putItem({n: 3, item: "golden apple", x: "1", y: "2", z: "3"});
+    assert.deepStrictEqual(f.sent, ["world.addContainerItem(1,2,3,GOLDEN_APPLE,3)"]);
+    assert.deepStrictEqual(f.problems, []);
+    console.log("ok   and what to put in a chest");
+
     f = session(function (msg) { return "Fail," + msg.split("(")[0] + " is not supported in Bedrock."; });
     await f.removeSpawned();
     assert.ok(/newer version of the Pyncraft app/.test(f.problems[0]) && f.problems.length === 1);

@@ -291,6 +291,8 @@ public class CmdPlayer {
 			double fx = Double.parseDouble(args[0]);
 			double fy = Double.parseDouble(args[1]);
 			double fz = Double.parseDouble(args[2]);
+			// Somebody flying in creative hangs in the air and hardly moves.
+			if (currentPlayer.isFlying()) currentPlayer.setFlying(false);
 			currentPlayer.setVelocity(currentPlayer.getVelocity().add(new Vector(fx, fy, fz)));
 
 			// player.setDirection
@@ -365,6 +367,11 @@ public class CmdPlayer {
 		} else if(command.equals("setHealth")){
 			Double health = Double.parseDouble(args[0]);
 
+			// It would leave them neither dead nor alive: no way to respawn, and
+			// falling through the world on their own screen.
+			if (currentPlayer.isDead()) {
+				throw new IllegalArgumentException(currentPlayer.getName() + " has died, and has to respawn first");
+			}
 			currentPlayer.setHealth(health);
 
             // player.sendTitle

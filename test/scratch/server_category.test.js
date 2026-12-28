@@ -9,8 +9,9 @@ const path = require("path");
 const assert = require("assert");
 
 // What pyncraft/bedrock.py has no answer for.
-const SERVER = ["getHit", "launchPlayer", "getHealth", "getFood", "sign", "explode", "removeEntity",
-    "putItem", "putBook", "worldList", "currentWorld", "switchWorld"];
+// Nor anything to connect to: the app connects by itself, and so does the page.
+const SERVER = ["connect_p", "connectSaved", "rememberServer", "myServer", "getHit", "getHealth", "getFood", "sign", "removeEntity",
+    "putBook", "worldList", "currentWorld", "switchWorld"];
 
 // As much of Scratch as registers an extension and asks for the palette.
 const runtime = {
@@ -46,4 +47,5 @@ for (let again = 0; again < 2; again++) {       // Scratch asks many times
     assert.deepStrictEqual(types(all[1].xml).filter(function (t) { return SERVER.indexOf(t) >= 0; }), []);
     assert.ok(types(all[1].xml).indexOf("setBlock") >= 0);
 }
+assert.ok(/^<category[^>]*><label[^>]*><block type="connect_p">/.test(runtime.getBlocksXML()[2].xml.replace(/"\/>/, '">')), "connecting comes first");
 console.log("ok   the server's blocks are in a category of their own, and nowhere else");
