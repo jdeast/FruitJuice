@@ -373,6 +373,8 @@ public class RemoteSession {
         // an entity is removed instead would leak, because most spawned
         // entities are never explicitly removed.
         plugin.pinnedChunks().releaseAll(this);
+        // May be null in tests, and before the plugin has started.
+        if (plugin.awakeChunks() != null) plugin.awakeChunks().release(this);
 
         //wait for threads to stop
         try {
