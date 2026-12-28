@@ -165,6 +165,9 @@ jobs:
       - name: Blocks that need a server are in their own category
         run: node test/scratch/server_category.test.js
 
+      - name: Creatures can be removed from Bedrock and from a server
+        run: node test/scratch/remove.test.js
+
       # An .sb3 is an opaque zip. Remove a block from the extension and eight
       # example projects silently stop loading; the child just gets an editor
       # full of grey blocks and no error anywhere.

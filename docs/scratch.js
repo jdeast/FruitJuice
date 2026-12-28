@@ -870,6 +870,21 @@ class FruitJuice {
                     }
             },
             {
+                    "opcode": "removeNearby",
+                    "blockType": "command",
+                    "text": "remove [entity] within [n] blocks of me",
+                    "arguments": {
+                        "entity": {"type": "string", "defaultValue": "92", "menu": "entityMenu"}, //cow
+                        "n": {"type": "number", "defaultValue": 20},
+                    }
+            },
+            {
+                    "opcode": "removeSpawned",
+                    "blockType": "command",
+                    "text": "remove everything I spawned",
+                    "arguments": {}
+            },
+            {
                     "opcode": "suspend",
                     "blockType": "command",
                     "text": "suspend drawing",
@@ -1695,6 +1710,7 @@ class FruitJuice {
     attachSocketHandlers(socket) {
         var rjm = this;
         this.pending = [];
+        this.canList = false;       // until it turns out to be FruitJuice
         // What has arrived but is not yet a whole line.
         this.rxBuffer = "";
         // Frames are read in the order they arrived; see below.
@@ -1775,6 +1791,9 @@ class FruitJuice {
         socket.onclose = function() {
             if (rjm.socket !== socket) return;
             rjm.lost = true;
+            // The server may have restarted, and then the numbers start over: they
+            // could be somebody's pets by now.
+            rjm.spawned = [];
             // A program is waiting. With none, the next block to run will say it.
             if (rjm.pending && rjm.pending.some(function(w) { return !w.timedOut; })) rjm.notConnected();
             // The buffer and the epoch are retired HERE and not in
@@ -2042,7 +2061,70 @@ class FruitJuice {
     spawnEntity({entity,x,y,z}) {
         var at = this.parseXYZ(x,y,z);
         if (at === null) return "";
-        return this.ask("world.spawnEntity("+at+","+entity+")"); 
+        return this.ask("world.spawnEntity("+at+","+entity+")").then(id => {
+            // Bedrock gives no number, and says -1.
+            if (Number(id) > 0) this.spawned = (this.spawned || []).concat(id);
+            return id;
+        });
+    };
+
+    // Bedrock removes by description, and has no way to list what is there.
+    // FruitJuice lists, and removes by number. => null when it is FruitJuice
+    askBedrock(command) {
+        if (this.canList) return Promise.resolve(null);
+        return this.sendAndReceive(command, {quiet: true}).then(reply => {
+            if (reply.indexOf("Fail,") !== 0) return reply;
+            if (!/ is not supported/.test(reply)) {
+                this.blockProblem("Minecraft could not do that. " + reply.slice(5));
+                return "";
+            }
+            if (/in Bedrock/.test(reply)) {
+                this.blockProblem("This block needs a newer version of the Pyncraft app, 0.7.2 or later. " +
+                    "Get it at jdeast.github.io/pyncraft");
+                return "";
+            }
+            this.canList = true;
+            return null;
+        });
+    };
+
+    // A hundred at a time, so that none waits too long for its answer. What is
+    // gone already is a failure, and not one to mention.
+    removeIds(ids) {
+        if (ids.length === 0) return Promise.resolve();
+        return Promise.all(ids.slice(0, 100).map(id =>
+            this.sendAndReceive("entity.remove("+id+")", {quiet: true}))).then(() => this.removeIds(ids.slice(100)));
+    };
+
+    removeNearby({entity,n}) {
+        var far = this.number(n);
+        if (far === null) return;
+        if (far < 0 || far > 50) {
+            this.blockProblem("Things can be removed from 0 to 50 blocks away, and this was " + far + ".");
+            return;
+        }
+        entity = String(entity).trim();
+        if (entity === "" || /^(minecraft:)?player$/i.test(entity)) {
+            this.blockProblem("Choose what to remove. It cannot be players.");
+            return;
+        }
+        return this.positionOf(pos =>
+            this.askBedrock("world.removeEntities("+pos+","+far+","+entity+")").then(done => {
+                if (done !== null) return;
+                var low = pos.map(v => Math.floor(v-far)), high = pos.map(v => Math.floor(v+far));
+                return this.ask("world.getEntities("+low+","+high+","+entity+")").then(found =>
+                    this.removeIds(found.split("|").map(e => e.split(",")).filter(e => e.length === 5 &&
+                        Math.hypot(e[2]-pos[0], e[3]-pos[1], e[4]-pos[2]) <= far).map(e => e[0])));
+            })).then(() => {});
+    };
+
+    removeSpawned() {
+        return this.askBedrock("world.removeSpawned()").then(done => {
+            if (done !== null) return;
+            var ids = this.spawned || [];
+            this.spawned = [];
+            return this.removeIds(ids);
+        });
     };
 
     movePlayer({dx,dy,dz}) {
@@ -2436,6 +2518,7 @@ class FruitJuice {
                 "as in my.server.org, and the port is a number, which is usually " + DEFAULT_PORT + ".");
             return Promise.reject(new Error("not an address"));
         }
+        if (this.ip !== ip || this.port !== port) this.spawned = [];   // numbers from another server
         this.ip = ip;
         this.port = port;
 
