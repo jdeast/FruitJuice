@@ -127,6 +127,30 @@ async function main() {
           (await got).indexOf("Fail,") === 0 && alerts.length === 0,
           JSON.stringify(alerts));
 
+    // ── a command that nobody waits for ────────────────────────────────────
+    // "set health" says nothing when it works. Its failure used to be dropped
+    // unless some question happened to be waiting.
+    alerts.length = 0;
+    f = session();
+    f.setHealth({ v: 5 });
+    await new Promise(function (r) { setTimeout(r, 0); });
+    reply(f, "Fail,player.setHealth is not supported in Bedrock.\n");
+    await new Promise(function (r) { setTimeout(r, 0); });
+    check("a failed command is reported with no question waiting",
+          alerts.length === 1 && alerts[0].indexOf("needs a FruitJuice server") >= 0 &&
+          alerts[0].indexOf("player.setHealth") >= 0, JSON.stringify(alerts));
+
+    alerts.length = 0;
+    for (let i = 0; i < 5; i++) reply(f, "Fail,world.setBlock: Minecraft did not answer /setblock " + i + " -60 3 stone\n");
+    await new Promise(function (r) { setTimeout(r, 0); });
+    check("the same failure at five places is reported once", alerts.length === 1,
+          alerts.length + " alerts");
+
+    alerts.length = 0;
+    reply(f, "an answer nobody asked for\n");
+    await new Promise(function (r) { setTimeout(r, 0); });
+    check("anything else nobody asked for is still ignored", alerts.length === 0, JSON.stringify(alerts));
+
     // ── a typed block name ─────────────────────────────────────────────────
     // "block named [text]" is the one block argument that is typed rather than
     // chosen, so it is also the one where a spelling mistake is likely. Both

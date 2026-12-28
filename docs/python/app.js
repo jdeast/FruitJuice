@@ -190,15 +190,18 @@ function tell(what, body) {
 // chat. It asks and is kept waiting until there is news, because timers nearly
 // stop while the page is not on the screen.
 async function listen() {
-    let seen = 0;
+    let seen = 0, connected = null;
     while (true) {
         try {
             const r = await tell("news?after=" + seen);
             if (!r.ok) throw new Error("status " + r.status);
             const news = await r.json();
             seen = news.number;
-            $("join").hidden = news.connected;
+            // Only when it changes: the reader may have opened or closed it since.
+            if (news.connected !== connected) $("join").hidden = connected = news.connected;
+            $("link").classList.toggle("on", connected);
             $("encrypted").hidden = !news.encrypted;
+            if (news.encrypted) $("join").hidden = false;
             for (const word of news.said) {
                 if (word === "stop") stop();
                 else if (running) tell("say", "Your program is running already. Say stop to stop it.");
@@ -256,6 +259,7 @@ async function begin() {
         if (load("pyncraft.page") === "scratch") { location.replace("/scratch/?load_plugin=scratch.js"); return; }
         document.body.className = "app";
         $("scratch").onclick = function () { location.href = "/scratch/?load_plugin=scratch.js"; };
+        $("link").onclick = function () { $("join").hidden = !$("join").hidden; };
         $("copy").onclick = function () { tell("copy"); this.textContent = "Copied"; };
         startPython();
         listen();

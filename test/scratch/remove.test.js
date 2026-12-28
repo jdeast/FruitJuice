@@ -1,0 +1,89 @@
+// Removing creatures, which Bedrock and a FruitJuice server do differently.
+//
+// Run with: node test/scratch/remove.test.js
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const assert = require("assert");
+
+const src = fs.readFileSync(path.join(__dirname, "..", "..", "docs", "scratch.js"), "utf8");
+const lines = src.split("\n").map(function (l) { return l.replace("\r", ""); });
+const start = lines.findIndex(function (l) { return l.indexOf("class FruitJuice") === 0; });
+const end = lines.findIndex(function (l, i) { return l === "}" && i > start; });
+global.window = {TextEncoder: TextEncoder};
+global.Scratch = {};
+(0, eval)(lines.slice(0, end + 1).join("\n") + "\nglobalThis.FruitJuice = FruitJuice;");
+
+// A session whose questions are answered by `server`.
+function session(server) {
+    const f = new FruitJuice();
+    f.sent = [];
+    f.problems = [];
+    f.blockProblem = function (m) { f.problems.push(m); };
+    f.isConnected = function () { return true; };
+    f.socket = {readyState: 1};
+    f.attachSocketHandlers(f.socket);
+    f.send = function (msg) {
+        f.sent.push(msg);
+        const answer = msg === "player.getPos()" ? "0.5,70.0,0.5" : server(msg);
+        Promise.resolve().then(function () { f.socket.onmessage({data: answer + "\n"}); });
+    };
+    return f;
+}
+
+let made = 100;
+function fruitjuice(msg) {
+    if (msg.indexOf("world.spawnEntity") === 0) return String(++made);
+    if (msg.indexOf("world.getEntities") === 0) return "1,COW,0.5,70.0,3.5|2,COW,19.5,70.0,19.5";
+    if (msg === "entity.remove(102)") return "Fail,There is no entity 102";
+    if (msg.indexOf("entity.remove") === 0) return msg.slice(14, -1);
+    return "Fail," + msg.split("(")[0] + " is not supported.";
+}
+const removed = function (f) { return f.sent.filter(function (m) { return m.indexOf("entity.remove") === 0; }); };
+
+(async function () {
+    let f = session(fruitjuice);
+    await f.removeNearby({entity: "92", n: 20});
+    assert.ok(f.sent.indexOf("world.getEntities(-20,50,-20,20,90,20,92)") >= 0, String(f.sent));
+    assert.deepStrictEqual(removed(f), ["entity.remove(1)"]);      // 2 is in the corner of the box
+    await f.spawnEntity({entity: "90", x: 0, y: 70, z: 0});
+    await f.spawnEntity({entity: "90", x: 0, y: 70, z: 0});
+    await f.removeSpawned();
+    await f.removeSpawned();
+    assert.deepStrictEqual(removed(f).slice(1), ["entity.remove(101)", "entity.remove(102)"]);
+    assert.strictEqual(f.sent.filter(function (m) { return m.indexOf("world.remove") === 0; }).length, 1);
+    assert.deepStrictEqual(f.problems, []);
+    console.log("ok   a FruitJuice server is asked what is there, and then to remove it");
+
+    await f.spawnEntity({entity: "90", x: 0, y: 70, z: 0});
+    f.socket.onclose();
+    assert.deepStrictEqual(f.spawned, []);
+    console.log("ok   numbers are forgotten when the server goes away");
+
+    f = session(function (msg) { return msg.indexOf("spawn") > 0 ? "-1" : ""; });
+    await f.spawnEntity({entity: "90", x: 0, y: 70, z: 0});
+    await f.removeNearby({entity: "92", n: 5});
+    await f.removeSpawned();
+    assert.deepStrictEqual(f.sent.slice(1), ["player.getPos()", "world.removeEntities(0.5,70,0.5,5,92)", "world.removeSpawned()"]);
+    assert.deepStrictEqual(f.problems, []);
+    console.log("ok   Bedrock is told what to remove");
+
+    f.sent.length = 0;
+    await f.putItem({n: 3, item: "golden apple", x: "1", y: "2", z: "3"});
+    assert.deepStrictEqual(f.sent, ["world.addContainerItem(1,2,3,GOLDEN_APPLE,3)"]);
+    assert.deepStrictEqual(f.problems, []);
+    console.log("ok   and what to put in a chest");
+
+    f = session(function (msg) { return "Fail," + msg.split("(")[0] + " is not supported in Bedrock."; });
+    await f.removeSpawned();
+    assert.ok(/newer version of the Pyncraft app/.test(f.problems[0]) && f.problems.length === 1);
+    console.log("ok   an old app is told to update");
+
+    f = session(fruitjuice);
+    await f.removeNearby({entity: "Player", n: 5});
+    await f.removeNearby({entity: "92", n: 500});
+    assert.strictEqual(f.problems.length, 2);
+    assert.deepStrictEqual(f.sent, []);
+    console.log("ok   neither players nor half the world can be removed");
+})().catch(function (e) { console.error(e); process.exit(1); });

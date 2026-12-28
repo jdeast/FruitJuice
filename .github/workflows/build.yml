@@ -148,10 +148,28 @@ jobs:
       - name: Chat, chests and books
         run: node test/scratch/chat_and_chests.test.js
 
+      # The server keeps quiet about a name it does not know, and the next block
+      # then moves whoever was selected before.
+      - name: Selecting a player
+        run: node test/scratch/select_player.test.js
+
+      # Every way found so far for a block to do nothing without a word.
+      - name: No silent failures
+        run: node test/scratch/silent.test.js
+
       # The examples use half the palette. This is everything a project saved on
       # somebody's own computer could be relying on.
       - name: Saved projects keep working
         run: node test/scratch/saved_projects.test.js
+
+      - name: Blocks that need a server are in their own category
+        run: node test/scratch/server_category.test.js
+
+      - name: Creatures can be removed from Bedrock and from a server
+        run: node test/scratch/remove.test.js
+
+      - name: A project with no connect block connects by itself
+        run: node test/scratch/connect_first.test.js
 
       # An .sb3 is an opaque zip. Remove a block from the extension and eight
       # example projects silently stop loading; the child just gets an editor
