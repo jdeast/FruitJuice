@@ -51,12 +51,16 @@ function session(answer) {
     return f;
 }
 
+// What a server says to the question that only Bedrock answers.
+const NOT_HERE = "Fail,world.addContainerItem is not supported.";
+
 // A chest with 3 slots, the middle one in use, that knows no STOEN.
 function chest(slots) {
     return function (line) {
         const m = /^world\.(\w+)\((.*)\)$/.exec(line);
         if (!m) return line.indexOf("player.getPos") === 0 ? "10.5,64.0,-3.5" : "0";
         const a = m[2].split(",");
+        if (m[1] === "addContainerItem") return NOT_HERE;
         if (m[1] === "getContainer") {
             return [slots.length].concat(slots.map(function (s, i) {
                 return s ? i + "," + s + ",1" : null;
@@ -97,15 +101,15 @@ async function main() {
     slots = [null];
     f = session(chest(slots));
     await f.putItem({n: 1, item: "stoen", x: "~1", y: "~", z: "~"});
-    same("beside the player", f.log[1], "world.getContainer(11,64,-4)");
+    same("beside the player", f.log[2], "world.getContainer(11,64,-4)");
     same("a misspelled item is reported", alerts,
          ["Minecraft could not do that. world.setContainerItem: there is nothing called STOEN"]);
     await f.putItem({n: 1, item: "stone", x: "1", y: "2", z: "3"});
     same("and the next one still works", slots, ["STONE"]);
 
-    f = session(function () { return "Fail,world.getContainer: the block there is AIR, which does not hold items"; });
+    f = session(function (l) { return l.indexOf("add") > 0 ? NOT_HERE : "Fail,world.getContainer: the block there is AIR, which does not hold items"; });
     await f.putItem({n: 1, item: "stone", x: "1", y: "2", z: "3"});
-    same("no chest there: told once, nothing sent", [alerts.length, f.log.length], [1, 1]);
+    same("no chest there: told once, nothing sent", [alerts.length, f.log.length], [1, 2]);
 
     // ── a failure is not the next answer ───────────────────────────────────
     f = session(function (l) {

@@ -470,53 +470,6 @@ class FruitJuice {
             // drawn with one anyway, and a hole where the choice should be.
             // ---- connecting
             {
-                    "opcode": "connect_p",
-                    "blockType": "command",
-                    "text": "connect to Minecraft on [ip] port [port]",
-                    "arguments": {
-                        // A freshly dragged block comes filled in with
-                        // whatever was last connected to, so even the ordinary
-                        // connect block is typed once rather than once a project.
-                        "ip": {
-                            "type": "string",
-                            "defaultValue": (savedServer() || {}).ip || DEFAULT_IP
-                        },
-			"port":{
-                            "type": "string",
-                            "defaultValue": (savedServer() || {}).port || DEFAULT_PORT
-			},
-                    }
-		},
-            {
-                    "opcode": "connectSaved",
-                    "blockType": "command",
-                    "text": "connect to my Minecraft",
-                    "arguments": {
-                    }
-		},
-            {
-                    "opcode": "rememberServer",
-                    "blockType": "command",
-                    "text": "remember [ip] port [port] as my Minecraft",
-                    "arguments": {
-                        "ip": {
-                            "type": "string",
-                            "defaultValue": "localhost"
-                        },
-                        "port": {
-                            "type": "string",
-                            "defaultValue": "14711"
-                        },
-                    }
-		},
-            {
-                    "opcode": "myServer",
-                    "blockType": "reporter",
-                    "text": "my Minecraft address",
-                    "arguments": {
-                    }
-		},
-            {
 		    "opcode": "setPlayer",
 		    "blockType": "command",
 		    "text": "select player [playerName]",
@@ -691,6 +644,15 @@ class FruitJuice {
                     }
             },
             {
+                    "opcode": "launchPlayer",
+                    "blockType": "command",
+                    "text": "launch player [way] with power [power]",
+                    "arguments": {
+                        "way": {"type": "string", "menu": "launchMenu", "defaultValue": "up"},
+                        "power": {"type": "number", "defaultValue": 1},
+                    }
+            },
+            {
                     "opcode": "setHealth",
                     "blockType": "command",
                     "text": "set health to [v]",
@@ -778,6 +740,18 @@ class FruitJuice {
                         "y2": {"type": "string", "defaultValue": "~"},
                         "z2": {"type": "string", "defaultValue": "~"},
                         "b": {"type": "string", "menu": "blockMenu", "defaultValue": "Stone"},
+                    }
+            },
+            {
+                    "opcode": "putItem",
+                    "blockType": "command",
+                    "text": "put [n] [item] in chest at (x [x] y [y] z [z])",
+                    "arguments": {
+                        "n": {"type": "number", "defaultValue": 1},
+                        "item": {"type": "string", "defaultValue": "diamond"},
+                        "x": {"type": "string", "defaultValue": "~1"},
+                        "y": {"type": "string", "defaultValue": "~"},
+                        "z": {"type": "string", "defaultValue": "~"},
                     }
             },
             {
@@ -883,6 +857,19 @@ class FruitJuice {
                     "blockType": "command",
                     "text": "remove everything I spawned",
                     "arguments": {}
+            },
+            {
+                    "opcode": "explode",
+                    "blockType": "command",
+                    "text": "explosion at (x [x] y [y] z [z]) power [power]",
+                    // Not "~": that is the player. A power 3 blast reaches 6
+                    // blocks, and this corner is 7 away.
+                    "arguments": {
+                        "x": {"type": "string", "defaultValue": "~5"},
+                        "y": {"type": "string", "defaultValue": "~"},
+                        "z": {"type": "string", "defaultValue": "~5"},
+                        "power": {"type": "number", "defaultValue": 3},
+                    }
             },
             {
                     "opcode": "suspend",
@@ -1147,21 +1134,62 @@ class FruitJuice {
             // Not in a Bedrock world. serverCategory() below shows these in a category of
             // their own, with a gap where "server" changes.
             {
+                    "opcode": "connect_p",
+                    "server": "connect",
+                    "blockType": "command",
+                    "text": "connect to Minecraft on [ip] port [port]",
+                    "arguments": {
+                        // A freshly dragged block comes filled in with
+                        // whatever was last connected to, so even the ordinary
+                        // connect block is typed once rather than once a project.
+                        "ip": {
+                            "type": "string",
+                            "defaultValue": (savedServer() || {}).ip || DEFAULT_IP
+                        },
+			"port":{
+                            "type": "string",
+                            "defaultValue": (savedServer() || {}).port || DEFAULT_PORT
+			},
+                    }
+		},
+            {
+                    "opcode": "connectSaved",
+                    "server": "connect",
+                    "blockType": "command",
+                    "text": "connect to my Minecraft",
+                    "arguments": {
+                    }
+		},
+            {
+                    "opcode": "rememberServer",
+                    "server": "connect",
+                    "blockType": "command",
+                    "text": "remember [ip] port [port] as my Minecraft",
+                    "arguments": {
+                        "ip": {
+                            "type": "string",
+                            "defaultValue": "localhost"
+                        },
+                        "port": {
+                            "type": "string",
+                            "defaultValue": "14711"
+                        },
+                    }
+		},
+            {
+                    "opcode": "myServer",
+                    "server": "connect",
+                    "blockType": "reporter",
+                    "text": "my Minecraft address",
+                    "arguments": {
+                    }
+		},
+            {
                     "opcode": "getHit",
                     "server": "player",
                     "blockType": "reporter",
                     "text": "sword hit vector position",
                     "arguments": {
-                    }
-            },
-            {
-                    "opcode": "launchPlayer",
-                    "server": "player",
-                    "blockType": "command",
-                    "text": "launch player [way] with power [power]",
-                    "arguments": {
-                        "way": {"type": "string", "menu": "launchMenu", "defaultValue": "up"},
-                        "power": {"type": "number", "defaultValue": 1},
                     }
             },
             {
@@ -1195,39 +1223,12 @@ class FruitJuice {
                     }
             },
             {
-                    "opcode": "explode",
-                    "server": "building",
-                    "blockType": "command",
-                    "text": "explosion at (x [x] y [y] z [z]) power [power]",
-                    // Not "~": that is the player. A power 3 blast reaches 6
-                    // blocks, and this corner is 7 away.
-                    "arguments": {
-                        "x": {"type": "string", "defaultValue": "~5"},
-                        "y": {"type": "string", "defaultValue": "~"},
-                        "z": {"type": "string", "defaultValue": "~5"},
-                        "power": {"type": "number", "defaultValue": 3},
-                    }
-            },
-            {
                     "opcode": "removeEntity",
                     "server": "building",
                     "blockType": "command",
                     "text": "remove entity [id]",
                     "arguments": {
                         "id": {"type": "string", "defaultValue": "0"},
-                    }
-            },
-            {
-                    "opcode": "putItem",
-                    "server": "chests",
-                    "blockType": "command",
-                    "text": "put [n] [item] in chest at (x [x] y [y] z [z])",
-                    "arguments": {
-                        "n": {"type": "number", "defaultValue": 1},
-                        "item": {"type": "string", "defaultValue": "diamond"},
-                        "x": {"type": "string", "defaultValue": "~1"},
-                        "y": {"type": "string", "defaultValue": "~"},
-                        "z": {"type": "string", "defaultValue": "~"},
                     }
             },
             {
@@ -1673,8 +1674,33 @@ class FruitJuice {
 
     notConnected() {
         this.blockProblem(this.lost ?
-            "The connection to Minecraft was lost. Use the connect block to connect again." :
-            "Not connected to minecraft. Use the connect block before any other minecraft block.");
+            "The connection to Minecraft was lost." + (this.inApp() ? " Connect Minecraft again." :
+                " Press the flag to connect again, or use the connect block under FruitJuice.") :
+            this.inApp() ? "Minecraft is not connected yet." :
+            "Not connected to Minecraft. Use the connect block, under FruitJuice, before any other Minecraft block.");
+    };
+
+    // The Pyncraft app connects by itself.
+    inApp() { return typeof document !== "undefined" && !!document.getElementById("pyncraft"); };
+
+    // Connects before the first block that needs it, if nothing in the project
+    // does: to whatever was connected to last, or this computer. So that whoever
+    // plays in a Bedrock world has no use for the blocks about servers.
+    connectFirst(runtime) {
+        var alone = ["connect_p", "connectSaved", "rememberServer", "myServer", "makeVector", "extractFromVector", "blockByName"];
+        var own = b => b.opcode === "FruitJuice_connect_p" || b.opcode === "FruitJuice_connectSaved";
+        var hasOwn = () => runtime.targets.some(t => Object.values(t.blocks._blocks).some(own));
+        runtime.on("PROJECT_START", () => { this.couldNotJoin = false; });
+        this.getInfo().blocks.forEach(b => {
+            if (!b.opcode || alone.indexOf(b.opcode) >= 0) return;
+            var original = this[b.opcode];
+            this[b.opcode] = function(args, util) {
+                if (this.isConnected() || this.couldNotJoin || this.inApp() || hasOwn()) return original.call(this, args, util);
+                this.joining = this.joining || this.connectSaved().catch(() => { this.couldNotJoin = true; })
+                    .then(() => { this.joining = null; });
+                return this.joining.then(() => original.call(this, args, util));
+            };
+        });
     };
 
     // Is this failure about something sent before the question that is waiting?
@@ -2079,7 +2105,7 @@ class FruitJuice {
                 return "";
             }
             if (/in Bedrock/.test(reply)) {
-                this.blockProblem("This block needs a newer version of the Pyncraft app, 0.7.2 or later. " +
+                this.blockProblem("This block needs a newer version of the Pyncraft app. " +
                     "Get it at jdeast.github.io/pyncraft");
                 return "";
             }
@@ -2855,8 +2881,11 @@ class FruitJuice {
         // and most of what goes in a chest is not. The server says if there is
         // no such thing.
         var name = String(item).trim().toUpperCase().split(" ").join("_");
-        return this.withFreeSlot([x,y,z], where =>
-            "world.setContainerItem("+where+","+name+","+n+")");
+        return this.withCoords([[x,y,z]], at =>
+            this.askBedrock("world.addContainerItem("+at.map(Math.floor)+","+name+","+n+")").then(done => {
+                if (done !== null) return;
+                return this.withFreeSlot(at, where => "world.setContainerItem("+where+","+name+","+n+")");
+            }));
     };
 
     putBook({title,author,words,x,y,z}) {
@@ -2974,6 +3003,7 @@ class FruitJuice {
     else {
         var extensionInstance = new extensionClass(window.vm.extensionManager.runtime)
         serverCategory(window.vm.extensionManager.runtime)
+        if (window.vm.extensionManager.runtime.on) extensionInstance.connectFirst(window.vm.extensionManager.runtime)
         var serviceName = window.vm.extensionManager._registerInternalExtension(extensionInstance)
         window.vm.extensionManager._loadedExtensions.set(extensionInstance.getInfo().id, serviceName)
     }

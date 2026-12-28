@@ -1,6 +1,7 @@
 package fruitjuice.cmd;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -163,6 +164,24 @@ class CmdPlayerOnlineTest {
     void unsupportedCommandAnswersOnce() {
         execute("noSuchCommand");
         assertEquals(1, repliesSent());
+    }
+
+    @Test
+    @DisplayName("a push ends flying, which would swallow it")
+    void pushingSomebodyWhoFlies() {
+        execute("addForce", "0", "1", "0");
+        verify(player, never()).setFlying(false);
+        when(player.isFlying()).thenReturn(true);
+        execute("addForce", "0", "1", "0");
+        verify(player).setFlying(false);
+    }
+
+    @Test
+    @DisplayName("health does not raise the dead")
+    void healthOfTheDead() {
+        when(player.isDead()).thenReturn(true);
+        assertThrows(IllegalArgumentException.class, () -> execute("setHealth", "20"));
+        verify(player, never()).setHealth(anyDouble());
     }
 
     // ── the optional leading id, end to end rather than in isolation ───────
