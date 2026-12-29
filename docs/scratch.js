@@ -1615,6 +1615,9 @@ class FruitJuice {
         var name = this.blockCalled(s);
         if (!this.canPlace(name)) {
             this.blockProblem(name === s && /^\d+$/.test(s) ? "There is no block number " + s + "." :
+                // Only Bedrock has the one and not the other.
+                /^[A-Z_]+_BED$/.test(name) && this.canPlace("RED_BED") && !this.canPlace("WHITE_BED") ?
+                "In a Bedrock world a program can only make red beds. Choose RED_BED." :
                 "This server has no block called '" + s + "'.");
         }
         return name;

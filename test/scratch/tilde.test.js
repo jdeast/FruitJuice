@@ -79,6 +79,14 @@ async function main() {
           "STONE)", "STONE)", "PROBLEM 'left' ", "STONE)"]);
 
     f = session();
+    f.blockProblem = function (m) { f.log.push(m.slice(0, 18)); };
+    for (const blocks of [["RED_BED", "STONE"], ["RED_BED", "WHITE_BED"]]) {
+        f.serverBlocks = blocks;
+        f.resolveBlock("pink bed");
+    }
+    same("Bedrock has only red beds", f.log, ["In a Bedrock world", "This server has no"]);
+
+    f = session();
     f.fill({x1: "1,2,3", y1: T, z1: T, x2: "4,5,6", y2: T, z2: T, b: "STONE"});
     same("a whole position in the first box wins over the others", [f.log, f.asked],
          [["world.setBlocks(1,2,3,4,5,6,STONE)"], 0]);
