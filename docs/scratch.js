@@ -862,6 +862,16 @@ class FruitJuice {
                     }
             },
             {
+                    "opcode": "dress",
+                    "blockType": "command",
+                    "text": "put [item] on [where] of nearest [entity]",
+                    "arguments": {
+                        "item": {"type": "string", "defaultValue": "diamond helmet", "menu": "wearMenu"},
+                        "where": {"type": "string", "defaultValue": "usual place", "menu": "wornMenu"},
+                        "entity": {"type": "string", "defaultValue": "30", "menu": "entityMenu"}, //armor stand
+                    }
+            },
+            {
                     "opcode": "removeNearby",
                     "blockType": "command",
                     "text": "remove [entity] within [n] blocks of me",
@@ -1293,6 +1303,13 @@ class FruitJuice {
             coordinateMenu: [{text:"x",value:0}, {text:"y",value:1}, {text:"z",value:2}],
             turnMenu: [ "yaw", "pitch", "roll" ],
             launchMenu: { acceptReporters: true, items: [ "up", "forward", "back" ] },
+            wornMenu: { acceptReporters: true, items: [ "usual place", "head", "chest", "legs", "feet", "hand", "other hand" ] },
+            wearMenu: { acceptReporters: true, items:
+                ["diamond", "netherite", "golden", "iron", "chainmail", "leather"].reduce((all, kind) =>
+                    all.concat(["helmet", "chestplate", "leggings", "boots"].map(piece => kind + " " + piece)), []).concat(
+                    "turtle helmet", "carved pumpkin", "elytra", "diamond sword", "netherite sword", "golden sword",
+                    "iron sword", "diamond axe", "diamond pickaxe", "bow", "crossbow", "trident", "shield", "torch",
+                    {text: "nothing", value: "air"}) },
             modeMenu: [{text:"exact",value:1},{text:"block",value:0}],
             // acceptReporters, so the entity can be picked from the list
             // OR worked out -- which is what the second, numeric
@@ -2171,19 +2188,20 @@ class FruitJuice {
     };
 
     // Bedrock removes by description, and has no way to list what is there.
-    // FruitJuice lists, and removes by number. => null when it is FruitJuice
+    // FruitJuice lists, and removes by number. => null when it is FruitJuice,
+    // and false when it failed, which has been shown
     askBedrock(command) {
         if (this.canList) return Promise.resolve(null);
         return this.sendAndReceive(command, {quiet: true}).then(reply => {
             if (reply.indexOf("Fail,") !== 0) return reply;
             if (!/ is not supported/.test(reply)) {
                 this.blockProblem("Minecraft could not do that. " + reply.slice(5));
-                return "";
+                return false;
             }
             if (/in Bedrock/.test(reply)) {
                 this.blockProblem("This block needs a newer version of the Pyncraft app. " +
                     "Get it at jdeast.github.io/pyncraft");
-                return "";
+                return false;
             }
             this.canList = true;
             return null;
@@ -2217,6 +2235,50 @@ class FruitJuice {
                 return this.ask("world.getEntities("+low+","+high+","+entity+")").then(found =>
                     this.removeIds(found.split("|").map(e => e.split(",")).filter(e => e.length === 5 &&
                         Math.hypot(e[2]-pos[0], e[3]-pos[1], e[4]-pos[2]) <= far).map(e => e[0])));
+            })).then(() => {});
+    };
+
+    dress({item,where,entity}) {
+        var name = String(item).trim().toUpperCase().split(" ").join("_");
+        if (name === "NOTHING") name = "AIR";
+        where = String(where).trim().toUpperCase().split(" ").join("_");
+        if (where === "OTHER_HAND") where = "OFF_HAND";
+        var places = [where];
+        if (where === "USUAL_PLACE" || where === "") {
+            places = name === "AIR" ? ["HEAD", "CHEST", "LEGS", "FEET", "HAND", "OFF_HAND"] :
+                /HELMET$|^CARVED_PUMPKIN$|_HEAD$|_SKULL$/.test(name) ? ["HEAD"] :
+                /CHESTPLATE$|^ELYTRA$/.test(name) ? ["CHEST"] :
+                /LEGGINGS$/.test(name) ? ["LEGS"] :
+                /BOOTS$/.test(name) ? ["FEET"] :
+                name === "SHIELD" ? ["OFF_HAND"] : ["HAND"];
+        }
+        entity = String(entity).trim();
+        if (entity === "" || /^(minecraft:)?player$/i.test(entity)) {
+            this.blockProblem("Choose what to put it on. It cannot be players.");
+            return;
+        }
+        var far = 50;
+        return this.positionOf(pos =>
+            // One place after another, until one fails: the rest would as well.
+            places.reduce((before, place) => before.then(done => done === null || done === false ? done :
+                this.askBedrock("world.setNearestItem("+pos+","+far+","+entity+","+place+","+name+")")),
+                Promise.resolve("")).then(done => {
+                if (done !== null) return;
+                var low = pos.map(v => Math.floor(v-far)), high = pos.map(v => Math.floor(v+far));
+                return this.ask("world.getEntities("+low+","+high+","+entity+")").then(found => {
+                    var away = e => Math.hypot(e[2]-pos[0], e[3]-pos[1], e[4]-pos[2]);
+                    var near = found.split("|").map(e => e.split(",")).filter(e => e.length === 5 && away(e) <= far)
+                        .sort((a, b) => away(a) - away(b))[0];
+                    if (near === undefined) {
+                        // An empty answer may be a failure, which has been shown.
+                        this.blockProblem("There is nothing like that within " + far + " blocks to put it on.");
+                        return;
+                    }
+                    places.forEach(place => this.send("entity.setItem("+near[0]+","+place+","+name+")"));
+                    // Answers only if it failed, so ask something that always
+                    // answers: a failure is then read, and shown, before it.
+                    return this.sendAndReceive("entity.getPos("+near[0]+")", {quiet: true});
+                });
             })).then(() => {});
     };
 

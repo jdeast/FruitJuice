@@ -119,7 +119,7 @@ const live = src.split("\n").filter(function (l) {
 
 const sent = new Set(all(/"((?:world|player|entity|events)\.[\w.]+)\(/, live));
 // pyncraft's Bedrock bridge has these; a server is asked in another way.
-const bridgeOnly = ["world.removeEntities", "world.removeSpawned", "world.addContainerItem"];
+const bridgeOnly = ["world.removeEntities", "world.removeSpawned", "world.addContainerItem", "world.setNearestItem"];
 const unknown = Array.from(sent).filter(function (c) {
     return !serverCommands.has(c) && bridgeOnly.indexOf(c) < 0;
 });
