@@ -67,6 +67,18 @@ async function main() {
          [["world.setBlocks(1,2,3,-5,5,6,STONE)"], 0]);
 
     f = session();
+    f.serverBlocks = ["OAK_STAIRS", "OAK_LOG", "STONE"];
+    f.blockProblem = function (m) { f.log.push("PROBLEM " + m.slice(0, 7)); };
+    const box = {x1: 1, y1: 2, z1: 3, x2: 4, y2: 5, z2: 6};
+    for (const [b, dir] of [["Oak Stairs", "EAST"], ["OAK_LOG", "WEST"], ["OAK_LOG", "up"], ["OAK_STAIRS[half=top]", "NORTH"],
+                            ["STONE", "(default)"], ["STONE", undefined], ["STONE", "left"]]) {
+        f.fillFacing(Object.assign({b: b, dir: dir}, box));
+    }
+    same("a fill can face a way, and logs have an axis", f.log.map(function (m) { return m.replace("world.setBlocks(1,2,3,4,5,6,", ""); }),
+         ["OAK_STAIRS[facing=east])", "OAK_LOG[axis=x])", "OAK_LOG[axis=y])", "OAK_STAIRS[half=top;facing=north])",
+          "STONE)", "STONE)", "PROBLEM 'left' ", "STONE)"]);
+
+    f = session();
     f.fill({x1: "1,2,3", y1: T, z1: T, x2: "4,5,6", y2: T, z2: T, b: "STONE"});
     same("a whole position in the first box wins over the others", [f.log, f.asked],
          [["world.setBlocks(1,2,3,4,5,6,STONE)"], 0]);

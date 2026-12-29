@@ -53,6 +53,7 @@ const BLOCKS = {
     setTurtlePosition: "x y z",
     resetTurtleAngle: "n",
     fill: "x1 y1 z1 x2 y2 z2 b",
+    fillFacing: "x1 y1 z1 x2 y2 z2 b dir",
     sign: "x y z dir l1 l2 l3 l4",
     explode: "x y z power",
     removeEntity: "id",
