@@ -1667,6 +1667,12 @@ class FruitJuice {
             return;
         }
 
+        // Anything but these may move the player.
+        if (!/^(world\.(get|setBlock)|player\.get|chat\.|events\.)/.test(msg)) {
+            this.moves = (this.moves || 0) + 1;
+            this.lastPosition = null;
+        }
+
         // A line is a command, so a line break inside one would end it early.
         var enc = new TextEncoder(); // always utf-8
         this.socket.send(enc.encode(String(msg).replace(/[\r\n]+/g, " ")+"\n"));
@@ -1682,6 +1688,34 @@ class FruitJuice {
 
     // The Pyncraft app connects by itself.
     inApp() { return typeof document !== "undefined" && !!document.getElementById("pyncraft"); };
+
+    // Browsers let the timers of a page that cannot be seen run once a second, and
+    // Scratch does one step per tick. So with Minecraft in front of it, a program
+    // that follows the player took three seconds over each block. A worker's
+    // timers are left alone.
+    keepSteady(runtime) {
+        if (typeof document === "undefined" || typeof Worker === "undefined") return;
+        var ticker = null, last = 0;
+        var change = function() {
+            if (!document.hidden) {
+                if (ticker) ticker.terminate();
+                ticker = null;
+            } else if (!ticker) {
+                try {
+                    ticker = new Worker(URL.createObjectURL(new Blob(
+                        ["setInterval(function () { postMessage(0); }, 33);"], {type: "text/javascript"})));
+                } catch (e) { console.error("FruitJuice: a hidden program will be slow -- " + e); return; }
+                ticker.onmessage = function() {
+                    // After a hold-up they arrive all at once, and one will do.
+                    if (!document.hidden || !runtime.threads.length || Date.now() - last < 16) return;
+                    runtime._step();
+                    last = Date.now();
+                };
+            }
+        };
+        document.addEventListener("visibilitychange", change);
+        change();
+    };
 
     // Connects before the first block that needs it, if nothing in the project
     // does: to whatever was connected to last, or this computer. So that whoever
@@ -2060,11 +2094,30 @@ class FruitJuice {
     }; 
     
     getPosition() {
+        var moves = this.moves;
         return this.sendAndReceive("player.getPos()")
             .then(pos => {
-                var p = pos.split(",");            
-                return [parseFloat(p[0]),parseFloat(p[1]),parseFloat(p[2])];
+                var p = pos.split(",").map(parseFloat).slice(0, 3);
+                if (moves === this.moves && !p.some(isNaN)) this.lastPosition = {pos: p, at: Date.now(), told: {}};
+                return p;
             });
+    };
+
+    // For the blocks that say where the player is. A program asks for x, y and z
+    // one after the other, and each was a question of its own, so the three were
+    // from different moments and took three times as long. So one answer does for
+    // all of them, but only once for each: asking for x again means where the
+    // player is by now. Answered without a promise, Scratch goes straight on.
+    whereabouts(what, answer) {
+        var last = this.lastPosition;
+        if (last && Date.now() - last.at < 100 && !last.told[what]) {
+            last.told[what] = true;
+            return answer(last.pos);
+        }
+        return this.positionOf(pos => {
+            if (this.lastPosition) this.lastPosition.told[what] = true;
+            return answer(pos);
+        });
     };
 
     // The same for a reporter: "" when there is no player to ask about.
@@ -2216,7 +2269,7 @@ class FruitJuice {
     };
     
     getPlayerVector({mode}) {
-        return this.positionOf(pos => mode != 0 ? ""+pos[0]+","+pos[1]+","+pos[2] : ""+Math.floor(pos[0])+","+Math.floor(pos[1])+","+Math.floor(pos[2]));
+        return this.whereabouts("all", pos => mode != 0 ? ""+pos[0]+","+pos[1]+","+pos[2] : ""+Math.floor(pos[0])+","+Math.floor(pos[1])+","+Math.floor(pos[2]));
     };
     
     makeVector({x,y,z}) {
@@ -2300,15 +2353,15 @@ class FruitJuice {
     };
 
     getPlayerX({mode}) {
-        return this.positionOf(pos => mode != 0 ? pos[0] : Math.floor(pos[0]));
+        return this.whereabouts("x", pos => mode != 0 ? pos[0] : Math.floor(pos[0]));
     };
 
     getPlayerY({mode}) {
-        return this.positionOf(pos => mode != 0 ? pos[1] : Math.floor(pos[1]));
+        return this.whereabouts("y", pos => mode != 0 ? pos[1] : Math.floor(pos[1]));
     };
 
     getPlayerZ({mode}) {
-        return this.positionOf(pos => mode != 0 ? pos[2] : Math.floor(pos[2]));
+        return this.whereabouts("z", pos => mode != 0 ? pos[2] : Math.floor(pos[2]));
     };
 
     getTurtleX({mode}) {
@@ -3003,6 +3056,7 @@ class FruitJuice {
     else {
         var extensionInstance = new extensionClass(window.vm.extensionManager.runtime)
         serverCategory(window.vm.extensionManager.runtime)
+        extensionInstance.keepSteady(window.vm.extensionManager.runtime)
         if (window.vm.extensionManager.runtime.on) extensionInstance.connectFirst(window.vm.extensionManager.runtime)
         var serviceName = window.vm.extensionManager._registerInternalExtension(extensionInstance)
         window.vm.extensionManager._loadedExtensions.set(extensionInstance.getInfo().id, serviceName)
