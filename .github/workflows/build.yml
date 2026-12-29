@@ -171,6 +171,9 @@ jobs:
       - name: A project with no connect block connects by itself
         run: node test/scratch/connect_first.test.js
 
+      - name: Following the player
+        run: node test/scratch/following.test.js
+
       # An .sb3 is an opaque zip. Remove a block from the extension and eight
       # example projects silently stop loading; the child just gets an editor
       # full of grey blocks and no error anywhere.
