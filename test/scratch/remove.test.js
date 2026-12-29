@@ -75,6 +75,24 @@ const removed = function (f) { return f.sent.filter(function (m) { return m.inde
     assert.deepStrictEqual(f.problems, []);
     console.log("ok   and what to put in a chest");
 
+    f.sent.length = 0;
+    await f.dress({item: "diamond helmet", where: "head", entity: "30"});
+    await f.dress({item: "Shield", where: "other hand", entity: "ZOMBIE"});
+    await f.dress({item: "air", where: "feet", entity: "Player"});
+    assert.deepStrictEqual(f.sent.filter(function (m) { return m !== "player.getPos()"; }),
+        ["world.setNearestItem(0.5,70,0.5,50,30,HEAD,DIAMOND_HELMET)", "world.setNearestItem(0.5,70,0.5,50,ZOMBIE,OFF_HAND,SHIELD)"]);
+    assert.strictEqual(f.problems.length, 1);
+    f = session(function (msg) {
+        if (msg.indexOf("world.getEntities") === 0) return msg.indexOf(",54)") > 0 ? "" : "7,ARMOR_STAND,9.5,70.0,0.5|8,ARMOR_STAND,2.5,70.0,0.5";
+        return msg.indexOf("entity.") === 0 ? "2.5,70.0,0.5" : fruitjuice(msg);
+    });
+    await f.dress({item: "iron boots", where: "feet", entity: "30"});
+    assert.ok(f.sent.indexOf("entity.setItem(8,FEET,IRON_BOOTS)") > 0, String(f.sent));
+    assert.deepStrictEqual(f.problems, []);
+    await f.dress({item: "iron boots", where: "feet", entity: "54"});
+    assert.ok(/nothing like that/.test(f.problems[0]) && f.problems.length === 1);
+    console.log("ok   the nearest one is dressed");
+
     f = session(function (msg) { return "Fail," + msg.split("(")[0] + " is not supported in Bedrock."; });
     await f.removeSpawned();
     assert.ok(/newer version of the Pyncraft app/.test(f.problems[0]) && f.problems.length === 1);

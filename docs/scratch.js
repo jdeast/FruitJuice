@@ -862,6 +862,16 @@ class FruitJuice {
                     }
             },
             {
+                    "opcode": "dress",
+                    "blockType": "command",
+                    "text": "put [item] on [where] of nearest [entity]",
+                    "arguments": {
+                        "item": {"type": "string", "defaultValue": "diamond helmet", "menu": "wearMenu"},
+                        "where": {"type": "string", "defaultValue": "head", "menu": "wornMenu"},
+                        "entity": {"type": "string", "defaultValue": "30", "menu": "entityMenu"}, //armor stand
+                    }
+            },
+            {
                     "opcode": "removeNearby",
                     "blockType": "command",
                     "text": "remove [entity] within [n] blocks of me",
@@ -1293,6 +1303,13 @@ class FruitJuice {
             coordinateMenu: [{text:"x",value:0}, {text:"y",value:1}, {text:"z",value:2}],
             turnMenu: [ "yaw", "pitch", "roll" ],
             launchMenu: { acceptReporters: true, items: [ "up", "forward", "back" ] },
+            wornMenu: { acceptReporters: true, items: [ "head", "chest", "legs", "feet", "hand", "other hand" ] },
+            wearMenu: { acceptReporters: true, items:
+                ["diamond", "netherite", "golden", "iron", "chainmail", "leather"].reduce((all, kind) =>
+                    all.concat(["helmet", "chestplate", "leggings", "boots"].map(piece => kind + " " + piece)), []).concat(
+                    "turtle helmet", "carved pumpkin", "elytra", "diamond sword", "netherite sword", "golden sword",
+                    "iron sword", "diamond axe", "diamond pickaxe", "bow", "crossbow", "trident", "shield", "torch",
+                    {text: "nothing", value: "air"}) },
             modeMenu: [{text:"exact",value:1},{text:"block",value:0}],
             // acceptReporters, so the entity can be picked from the list
             // OR worked out -- which is what the second, numeric
@@ -2217,6 +2234,38 @@ class FruitJuice {
                 return this.ask("world.getEntities("+low+","+high+","+entity+")").then(found =>
                     this.removeIds(found.split("|").map(e => e.split(",")).filter(e => e.length === 5 &&
                         Math.hypot(e[2]-pos[0], e[3]-pos[1], e[4]-pos[2]) <= far).map(e => e[0])));
+            })).then(() => {});
+    };
+
+    dress({item,where,entity}) {
+        var name = String(item).trim().toUpperCase().split(" ").join("_");
+        if (name === "NOTHING") name = "AIR";
+        where = String(where).trim().toUpperCase().split(" ").join("_");
+        if (where === "OTHER_HAND") where = "OFF_HAND";
+        entity = String(entity).trim();
+        if (entity === "" || /^(minecraft:)?player$/i.test(entity)) {
+            this.blockProblem("Choose what to put it on. It cannot be players.");
+            return;
+        }
+        var far = 50;
+        return this.positionOf(pos =>
+            this.askBedrock("world.setNearestItem("+pos+","+far+","+entity+","+where+","+name+")").then(done => {
+                if (done !== null) return;
+                var low = pos.map(v => Math.floor(v-far)), high = pos.map(v => Math.floor(v+far));
+                return this.ask("world.getEntities("+low+","+high+","+entity+")").then(found => {
+                    var away = e => Math.hypot(e[2]-pos[0], e[3]-pos[1], e[4]-pos[2]);
+                    var near = found.split("|").map(e => e.split(",")).filter(e => e.length === 5 && away(e) <= far)
+                        .sort((a, b) => away(a) - away(b))[0];
+                    if (near === undefined) {
+                        // An empty answer may be a failure, which has been shown.
+                        this.blockProblem("There is nothing like that within " + far + " blocks to put it on.");
+                        return;
+                    }
+                    this.send("entity.setItem("+near[0]+","+where+","+name+")");
+                    // Answers only if it failed, so ask something that always
+                    // answers: a failure is then read, and shown, before it.
+                    return this.sendAndReceive("entity.getPos("+near[0]+")", {quiet: true});
+                });
             })).then(() => {});
     };
 
