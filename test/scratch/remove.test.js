@@ -93,6 +93,34 @@ const removed = function (f) { return f.sent.filter(function (m) { return m.inde
     assert.ok(/nothing like that/.test(f.problems[0]) && f.problems.length === 1);
     console.log("ok   the nearest one is dressed");
 
+    const places = function () {
+        const found = f.sent.map(function (m) { return (m.match(/^(?:world.setNearestItem\(.*,|entity.setItem\(8,)(\w+),\w+\)$/) || [])[1]; });
+        f.sent.length = 0;
+        return found.filter(Boolean).join(" ");
+    };
+    const all = "HEAD CHEST LEGS FEET HAND OFF_HAND";
+    const usual = {"diamond chestplate": "CHEST", "Turtle Helmet": "HEAD", "carved pumpkin": "HEAD", "elytra": "CHEST",
+        "iron leggings": "LEGS", "iron boots": "FEET", "shield": "OFF_HAND", "torch": "HAND", "air": all, "nothing": all};
+    f.sent.length = 0;
+    for (const server of [false, true]) {
+        if (!server) f = session(function () { return ""; });
+        else f = session(function (msg) {
+            if (msg.indexOf("world.getEntities") === 0) return "8,ARMOR_STAND,2.5,70.0,0.5";
+            return msg.indexOf("entity.") === 0 ? "2.5,70.0,0.5" : fruitjuice(msg);
+        });
+        f.canList = server;
+        for (const item in usual) {
+            await f.dress({item: item, where: "usual place", entity: "30"});
+            assert.strictEqual(places(), usual[item], item);
+        }
+        assert.deepStrictEqual(f.problems, []);
+    }
+    f = session(function () { return "Fail,world.setNearestItem: there is no ARMOR_STAND that close"; });
+    await f.dress({item: "nothing", where: "usual place", entity: "30"});
+    assert.strictEqual(places(), "HEAD");
+    assert.strictEqual(f.problems.length, 1);
+    console.log("ok   everything has a usual place");
+
     f = session(function (msg) { return "Fail," + msg.split("(")[0] + " is not supported in Bedrock."; });
     await f.removeSpawned();
     assert.ok(/newer version of the Pyncraft app/.test(f.problems[0]) && f.problems.length === 1);
