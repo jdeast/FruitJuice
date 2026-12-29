@@ -729,8 +729,26 @@ class FruitJuice {
                     }
             },
             {
+                    "opcode": "fillFacing",
+                    "blockType": "command",
+                    "text": "fill from (x [x1] y [y1] z [z1]) to (x [x2] y [y2] z [z2]) with [b] facing [dir]",
+                    "arguments": {
+                        "x1": {"type": "string", "defaultValue": "~"},
+                        "y1": {"type": "string", "defaultValue": "~"},
+                        "z1": {"type": "string", "defaultValue": "~"},
+                        "x2": {"type": "string", "defaultValue": "~"},
+                        "y2": {"type": "string", "defaultValue": "~"},
+                        "z2": {"type": "string", "defaultValue": "~"},
+                        "b": {"type": "string", "menu": "blockMenu", "defaultValue": "Stone"},
+                        "dir": {"type": "string", "menu": "dirMenu", "defaultValue": "(default)"},
+                    }
+            },
+            // Without a facing, for the projects that have it. One more argument would
+            // leave a hole in every saved copy.
+            {
                     "opcode": "fill",
                     "blockType": "command",
+                    "hideFromPalette": true,
                     "text": "fill from (x [x1] y [y1] z [z1]) to (x [x2] y [y2] z [z2]) with [b]",
                     "arguments": {
                         "x1": {"type": "string", "defaultValue": "~"},
@@ -1806,7 +1824,9 @@ class FruitJuice {
                 if (rjm.isStray(line)) {
                     // A wall that fails says so for every block of it, each
                     // with its own coordinates. That is one problem.
-                    rjm.blockProblem("Minecraft could not do that. " + line.slice(5),
+                    var turned = /Could not parse data: minecraft:(\w+)\[.*(?:facing|axis)=/.exec(line);
+                    rjm.blockProblem("Minecraft could not do that. " + (turned ? turned[1].split("_").join(" ") +
+                        " cannot face that way. Choose (default)." : line.slice(5)),
                         line.replace(/-?\d+(\.\d+)?/g, "#"));
                     continue;
                 }
@@ -2776,6 +2796,26 @@ class FruitJuice {
     fill({x1,y1,z1,x2,y2,z2,b}) {
         return this.withCoords([[x1,y1,z1],[x2,y2,z2]], (from, to) =>
             this.fillBox(from.map(Math.floor), to.map(Math.floor), b));
+    };
+
+    fillFacing({x1,y1,z1,x2,y2,z2,b,dir}) {
+        return this.fill({x1,y1,z1,x2,y2,z2, b: this.facing(this.resolveBlock(b), dir)});
+    };
+
+    // A fill has no place for a facing, but the name of a block can carry one.
+    // Logs and pillars have an axis instead.
+    facing(block, dir) {
+        dir = String(dir === undefined ? "" : dir).trim().toLowerCase();
+        if (dir === "" || dir === "(default)") return block;
+        var axis = {east: "x", west: "x", up: "y", down: "y", north: "z", south: "z"}[dir];
+        if (!axis) {
+            this.blockProblem("'" + dir + "' is not a direction. There are north, south, east, west, up and down.");
+            return block;
+        }
+        var name = block.split("[")[0], states = block.slice(name.length + 1, -1);
+        var turn = /(_LOG|_WOOD|_STEM|_HYPHAE|_PILLAR|_FROGLIGHT|BAMBOO_BLOCK|BASALT|DEEPSLATE|HAY_BLOCK|BONE_BLOCK|CHAIN)$/.test(name) &&
+            !/^MUSHROOM_STEM$/.test(name) ? "axis=" + axis : "facing=" + dir;
+        return name + "[" + (states ? states + ";" : "") + turn + "]";
     };
 
     fillBox([ax,ay,az], [bx,by,bz], b) {
